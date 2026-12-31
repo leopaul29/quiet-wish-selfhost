@@ -1,0 +1,168 @@
+/**
+ * Integration + security check of the API against a running app and its Redis.
+ * Run: pnpm build && pnpm start, then `pnpm test:api` with the same Redis variables.
+ * Use a local or test database: it creates groups, and deletes them at the end.
+ */
+import { Redis } from '@upstash/redis';
+import { newSecret, deriveAuthToken, deriveJoinProof, deriveWishKey, wrapSecret, unwrapSecret, encryptWish, decryptWish } from '../src/lib/crypto';
+
+const API_URL = `${process.env.APP_URL || 'http://localhost:3000'}/api`;
+const redis = Redis.fromEnv();
+const createdGroups: string[] = [];
+
+let failures = 0;
+function check(label: string, ok: boolean, detail?: unknown) {
+    console.log(`${ok ? '✅' : '❌'} ${label}`);
+    if (!ok) {
+        failures++;
+        if (detail !== undefined) console.log('   ', JSON.stringify(detail));
+    }
+}
+
+// A random address per run, so that repeated runs do not hit the hourly limit
+const randomIp = () => `test-${crypto.randomUUID()}`;
+const runIp = randomIp();
+
+async function call(action: string, data: Record<string, unknown> = {}, ip = runIp) {
+    const res = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-real-ip': ip },
+        body: JSON.stringify({ action, data }),
+    });
+    return { status: res.status, body: await res.json() };
+}
+
+// A member as their browser would build them: a private link secret M, the
+// token derived from it, and their wrapped copy of the group secret G.
+async function newMember(G: string) {
+    const M = newSecret();
+    return { M, authToken: await deriveAuthToken(M), wrappedKey: await wrapSecret(M, G) };
+}
+
+async function createGroup(G: string, displayName: string) {
+    const cred = await newMember(G);
+    const created = await call('create-group', {
+        name: `Test ${displayName}`, displayName, joinProof: await deriveJoinProof(G), authToken: cred.authToken, wrappedKey: cred.wrappedKey,
+    });
+    if (created.body.data?.id) createdGroups.push(created.body.data.id);
+    return { created, cred, groupId: created.body.data?.id as string };
+}
+
+const leaksKeyMaterial = (body: unknown) => /invite_hash|token:|"token/.test(JSON.stringify(body));
+
+async function main() {
+    // --- Happy path -------------------------------------------------------
+    const G = newSecret();
+    const joinProof = await deriveJoinProof(G);
+    const { created, cred: ownerCred, groupId } = await createGroup(G, 'Owner');
+    check('create-group returns only the id', created.status === 200 && Object.keys(created.body.data).join() === 'id', created);
+    const ownerToken = ownerCred.authToken;
+
+    const memberCred = await newMember(G);
+    const joined = await call('join-group', { groupId, joinProof, displayName: 'Member', authToken: memberCred.authToken, wrappedKey: memberCred.wrappedKey });
+    check('join-group with the join proof succeeds', joined.body.data?.joined === true, joined);
+    const memberToken = memberCred.authToken;
+
+    const board = async (token: string, more = {}) => (await call('get-board', { groupId, token, ...more })).body.data;
+    const owner = (await board(ownerToken)).identity;
+    const member = (await board(memberToken)).identity;
+    check('ids are made by the server', owner.userId.startsWith('anon_') && member.userId.startsWith('anon_') && owner.userId !== member.userId);
+    check('names come from the membership', owner.displayName === 'Owner' && member.displayName === 'Member');
+    check('each member gets only their own wrapped key', owner.wrappedKey === ownerCred.wrappedKey && member.wrappedKey === memberCred.wrappedKey);
+    check('a member unwraps the group secret with their private link', await unwrapSecret(memberCred.M, member.wrappedKey) === G);
+
+    const wishKey = await deriveWishKey(G);
+    const toOwner = { groupId, toId: owner.userId };
+    const send = async (token: string, toUserId: string, text: string) => call('upsert-wish', {
+        groupId, token, toUserId, backgroundId: 2, message: await encryptWish(wishKey, text, { groupId, toId: toUserId }),
+    });
+    check('the longest card fits', (await send(memberToken, owner.userId, '🎍'.repeat(100))).status === 200);
+
+    // --- Reveal -----------------------------------------------------------
+    const setReveal = async (date: string) => {
+        const meta = await redis.hget<Record<string, unknown>>(`group:${groupId}`, 'meta');
+        await redis.hset(`group:${groupId}`, { meta: { ...meta, reveal_at: date } });
+    };
+    const today = `${new Date().toISOString().slice(0, 10)}T00:00:00Z`;
+    // A fixed date well ahead, so the check also passes on December 31st
+    await setReveal(new Date(Date.parse(today) + 10 * 86_400_000).toISOString());
+
+    let mine = await board(ownerToken, { utcOffsetMinutes: 0 });
+    check('the owner sees that someone wrote, not the card', mine.stats.receivedCount === 1 && mine.received.wishes.length === 0, mine);
+    await send(ownerToken, owner.userId, 'Bonne année');
+    mine = await board(ownerToken, { utcOffsetMinutes: 100_000 });
+    check('cards stay sealed before the date, even with a faked time zone', mine.received.hasSelfWish && mine.received.wishes.length === 0, mine);
+    check('a board response carries no key material', !leaksKeyMaterial(mine), mine);
+    check('a card round-trips encrypted', await decryptWish(wishKey, mine.sent[0].message, toOwner) === 'Bonne année' && mine.sent[0].background_id === 2);
+
+    await setReveal(today);
+    const opened = await board(ownerToken, { utcOffsetMinutes: 0 });
+    check('after the date the card opens, signed', opened.received.wishes.length === 1 && opened.received.wishes[0].from_user_id === member.userId, opened);
+    await send(ownerToken, member.userId, 'Hello');
+    const noSelf = await board(memberToken, { utcOffsetMinutes: 0 });
+    check('without a card to yourself, nothing opens', noSelf.stats.receivedCount === 1 && noSelf.received.wishes.length === 0, noSelf);
+
+    // --- Simultaneous saves -----------------------------------------------
+    const crowdG = newSecret();
+    const crowd = await createGroup(crowdG, 'Host');
+    const guests = await Promise.all(Array.from({ length: 15 }, () => newMember(crowdG)));
+    const crowdProof = await deriveJoinProof(crowdG);
+    await Promise.all(guests.map((g, i) => call('join-group', {
+        groupId: crowd.groupId, joinProof: crowdProof, displayName: `Guest ${i}`, authToken: g.authToken, wrappedKey: g.wrappedKey,
+    }, randomIp())));
+    const host = { groupId: crowd.groupId, token: crowd.cred.authToken };
+    const full = (await call('get-board', host)).body.data;
+    check('15 people joining at once are all kept', full.members.length === 16, full.members.length);
+    await Promise.all(guests.map(g => call('upsert-wish', { groupId: crowd.groupId, token: g.authToken, toUserId: full.identity.userId, message: 'x' })));
+    const after = (await call('get-board', host)).body.data;
+    check('15 cards saved at once are all kept', after.stats.receivedCount === 15, after.stats);
+
+    // --- Expiry -----------------------------------------------------------
+    const reveal = Date.parse((await call('get-group', { groupId: crowd.groupId })).body.data.reveal_at);
+    const expected = (reveal + 30 * 86_400_000 - Date.now()) / 1000;
+    check('a group expires 30 days after the reveal', Math.abs(await redis.ttl(`group:${crowd.groupId}`) - expected) < 5);
+    // The date moved to the past makes this save land after the expiry
+    await setReveal('2020-01-01T00:00:00Z');
+    await send(ownerToken, owner.userId, 'Too late');
+    check('a save after the expiry never brings the group back', await redis.exists(`group:${groupId}`) === 0);
+    check('an expired group is gone for its members', (await call('get-board', { groupId, token: ownerToken })).status === 401);
+
+    // --- Attacks ----------------------------------------------------------
+    const target = crowd.groupId;
+    const publicGroup = await call('get-group', { groupId: target });
+    check('get-group gives the name and date only', Object.keys(publicGroup.body.data).sort().join() === 'id,name,reveal_at,year', publicGroup);
+    check('an id that is not a UUID is not found', (await call('get-group', { groupId: '*' })).status === 404);
+
+    const intruder = await newMember(newSecret());
+    const join = async (more: object) => (await call('join-group', { groupId: target, displayName: 'Intruder', authToken: intruder.authToken, wrappedKey: intruder.wrappedKey, ...more })).status;
+    check('join-group without a join proof is rejected', await join({}) === 400);
+    check('join-group with the wrong join proof is rejected', await join({ joinProof: await deriveJoinProof(newSecret()) }) === 403);
+    check('join-group with a malformed token is rejected', await join({ joinProof: crowdProof, authToken: 'password' }) === 400);
+    check('join-group twice with the same token is rejected', await join({ joinProof: crowdProof, authToken: guests[0].authToken }) === 409);
+
+    check('get-board without a token is rejected', (await call('get-board', { groupId: target })).status === 401);
+    const stranger = await createGroup(newSecret(), 'Stranger');
+    const strangerData = { groupId: target, token: stranger.cred.authToken };
+    check('a token from another group cannot read', (await call('get-board', strangerData)).status === 401);
+    check('a token from another group cannot write', (await call('upsert-wish', { ...strangerData, toUserId: full.identity.userId, message: 'x' })).status === 401);
+
+    const write = async (more: object) => (await call('upsert-wish', { ...host, toUserId: full.identity.userId, message: 'x', ...more })).status;
+    check('a card to a non-member is rejected', await write({ toUserId: 'anon_not_a_member' }) === 400);
+    check('a card over 1000 characters is rejected', await write({ message: 'x'.repeat(1001) }) === 400);
+    check('an unknown action is rejected', (await call('constructor')).status === 400);
+    const badBody = await fetch(API_URL, { method: 'POST', body: 'not json' });
+    check('a body that is not JSON is rejected', badBody.status === 400);
+
+    const floodIp = randomIp();
+    const flood = [];
+    for (let i = 0; i < 31; i++) flood.push((await call('create-group', {}, floodIp)).status);
+    check('the 31st group creation in an hour is refused', flood.slice(0, 30).every(s => s === 400) && flood[30] === 429, flood);
+}
+
+main()
+    .catch(error => { failures++; console.error(error); })
+    .finally(async () => {
+        if (createdGroups.length) await redis.del(...createdGroups.map(id => `group:${id}`));
+        console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
+        process.exit(failures ? 1 : 0);
+    });

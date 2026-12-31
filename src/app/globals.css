@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+/* Nengajo: vermilion and sumi ink on white cards. The fonts come from layout.tsx. */
+@theme inline {
+  --color-vermilion: #c8281e;
+  --color-sumi: #1c1b1f;
+  --color-ground: #e9eceb;
+  --color-muted: #4c4c52;
+  --color-dash: #6a6a70;
+  --font-sans: var(--font-kaku), "Hiragino Sans", system-ui, sans-serif;
+  --font-mincho: var(--font-shippori), "Hiragino Mincho ProN", "Yu Mincho", serif;
+}
+
+body {
+  background: var(--color-ground);
+  color: var(--color-sumi);
+  font-family: var(--font-kaku), "Hiragino Sans", system-ui, sans-serif;
+}
+
+button:not(:disabled),
+[role="button"] {
+  cursor: pointer;
+}
+
+/* The outline takes the text colour, so it shows on white, ink and vermilion */
+@layer base {
+  :focus-visible {
+    outline: 3px solid currentColor;
+    outline-offset: 3px;
+  }
+}
+
+/* The stamp lands on a card that was just posted */
+@keyframes stamp-in {
+  from { transform: scale(2.2) rotate(-14deg); opacity: 0; }
+  60% { transform: scale(0.92) rotate(2deg); opacity: 1; }
+  to { transform: none; }
+}
+
+@utility animate-stamp {
+  animation: stamp-in 0.45s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
