@@ -4,7 +4,7 @@ import { Wish, Group, User } from "./store";
 import type { Night, Shape } from "@/components/YearbookPdf";
 import { loadInk } from "./ink";
 import { createNameMap, findWishTo, getReceivedWishes, resolveWishNames } from "./wishHelpers";
-import { type Lang } from "./i18n";
+import { dict, type Lang } from "./i18n";
 
 export interface ExportedWish {
     from: string;
@@ -67,12 +67,14 @@ export async function exportWishesToPdf(group: Group, wishes: Wish[], me: Pick<U
         reply: findWishTo(wishes, me.id, w.fromId)?.content,
     }));
     const names = group.members.map(m => m.displayName);
-    await loadInk([...names, group.name, night.line, ...wishes.map(w => w.content)]);
+    const t = dict[lang], year = group.year ?? '';
+    const printed = [t.pdfFor(''), t.pdfWrote(cards.length, year), t.pdfCardFrom, t.pdfCardFromYourself, t.pdfYouWrote(''), t.pdfToYourself(''), t.pdfHappy(year), t.pdfMadeWith];
+    await loadInk([...printed, ...names, group.name, night.line, ...wishes.map(w => w.content)]);
 
     const blob = await pdf(
         <YearbookPdf
             title={group.name}
-            year={group.year ?? ''}
+            year={year}
             owner={me.name}
             names={names}
             cards={cards.filter(c => c.id !== me.id)}

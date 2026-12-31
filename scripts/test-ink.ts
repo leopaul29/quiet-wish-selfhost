@@ -16,6 +16,7 @@ check('Words move to the next line whole', wrap('one two three', 7) === 'one two
 check('Line breaks and empty lines are kept', wrap('a\n\nb', 5) === 'a||b');
 check('A word wider than the page is cut', wrap('abcdefgh', 3) === 'abc|def|gh');
 check('Japanese breaks anywhere, never before a full stop', wrap('今年もよろしく。', 7) === '今年もよろし|く。');
+check('Korean breaks between words', wrap('새해 복 많이 받으세요', 6) === '새해 복|많이|받으세요');
 check('A line may end after a hyphen', wrap('petit-déjeuner', 9) === 'petit-|déjeuner');
 check('A family emoji stays in one piece', wrap('👨‍👩‍👧👨‍👩‍👧', 5) === '👨‍👩‍👧|👨‍👩‍👧');
 check('The largest size that fits wins', fitText('one two', [9, 5, 1], 35, 10, 1, measure).size === 5);

@@ -7,19 +7,20 @@ export type Ink = { font: Font; size: number; leading: number; lines: string[]; 
 export type Photo = { src: string; width: number; height: number };
 type Measure = (text: string, size: number) => number;
 
-const FACE: Record<Font, { weight: number; family: string }> = {
-    letter: { weight: 500, family: '--font-shippori' },
-    title: { weight: 800, family: '--font-shippori' },
-    small: { weight: 400, family: '--font-kaku' },
-    bold: { weight: 700, family: '--font-kaku' },
+const FACE: Record<Font, { weight: number; family: string; fallback: string }> = {
+    letter: { weight: 500, family: '--font-shippori', fallback: 'serif' },
+    title: { weight: 800, family: '--font-shippori', fallback: 'serif' },
+    small: { weight: 400, family: '--font-kaku', fallback: 'sans-serif' },
+    bold: { weight: 700, family: '--font-kaku', fallback: 'sans-serif' },
 };
 
 /** Exactly what src/fonts/yearbook-*.woff can write */
 export const isLatin = (text: string) => /^[\n\x20-\x7e\xa0-\xff\u0152\u0153\u2013\u2014\u2018-\u201a\u201c-\u201e\u2026\u20ac]*$/.test(text);
 
-const EAST = '[\\u3000-\\u30ff\\u3400-\\u9fff\\uac00-\\ud7af\\uf900-\\ufaff\\uff00-\\uffef]';
+// Japanese and Chinese, written without spaces
+const EAST = '[\\u3000-\\u30ff\\u3400-\\u9fff\\uf900-\\ufaff\\uff00-\\uffef]';
 /** Scripts that are stacked, not turned, when written down the page */
-export const isStacked = (text: string) => new RegExp(EAST).test(text);
+export const isStacked = (text: string) => new RegExp(`${EAST}|[\\uac00-\\ud7af]`).test(text);
 
 /** Whole characters: a family emoji or an accented letter is never split. */
 export const characters = (text: string) => [...new Intl.Segmenter().segment(text)].map(s => s.segment);
@@ -66,7 +67,7 @@ export function fitText(text: string, sizes: number[], width: number, height: nu
 
 let pen: CanvasRenderingContext2D | null = null;
 const family = (font: Font) => getComputedStyle(document.body).getPropertyValue(FACE[font].family);
-const cssFont = (font: Font, size: number) => `${FACE[font].weight} ${size}px ${family(font)}, serif`;
+const cssFont = (font: Font, size: number) => `${FACE[font].weight} ${size}px ${family(font)}, ${FACE[font].fallback}`;
 
 const measureWith = (font: Font): Measure => {
     pen ??= document.createElement('canvas').getContext('2d')!;

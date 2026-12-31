@@ -362,7 +362,7 @@ export function YearbookPdf({ title, year, owner, names, cards, selfCard, night,
 
             <Page size={[width, height]}>
                 <Village dawn names={names} shape={shape} />
-                <View style={{ position: 'absolute', left: margin, top: tall ? 120 : 44 }}><Words of={ink('title', t.pdfHappy(year), [tall ? 44 : 38], inner, 120, 1.2)} color={INK} centered /></View>
+                <View style={{ position: 'absolute', left: margin, top: tall ? 120 : 44 }}><Words of={ink('title', t.pdfHappy(year), tall ? [44, 33] : [38], inner, 120, 1.2)} color={INK} centered /></View>
                 <View style={{ position: 'absolute', left: margin, bottom: 14 }}><Words of={ink('small', t.pdfMadeWith, [11], inner)} color={INK} centered /></View>
             </Page>
         </Document>

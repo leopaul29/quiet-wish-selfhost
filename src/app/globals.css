@@ -17,6 +17,15 @@ body {
   font-family: var(--font-kaku), "Hiragino Sans", system-ui, sans-serif;
 }
 
+/* Lines end between phrases in Japanese (where the browser can) and between words in Korean */
+:lang(ja) {
+  word-break: auto-phrase;
+}
+
+:lang(ko) {
+  word-break: keep-all;
+}
+
 button:not(:disabled),
 [role="button"] {
   cursor: pointer;

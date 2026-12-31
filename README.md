@@ -9,7 +9,7 @@ Private New Year cards for your family and friends. Everyone writes to everyone,
 - **Encrypted in the browser.** The server never receives the key, so it cannot read the cards. See [docs/ENCRYPTION.md](docs/ENCRYPTION.md) for what this does and does not protect.
 - **Something to keep.** Members can save a PDF yearbook or a backup file.
 - **Then it disappears.** A group is deleted 30 days after the reveal.
-- In English and French.
+- In English, French, Japanese and Korean.
 
 ## Run it locally
 
