@@ -6,6 +6,9 @@ import { Chevron, PostalBoxes, PrintArt, PRINTS } from '@/components/nengajo';
 import { cn, useEscape } from '@/lib/utils';
 import { useT } from '@/lib/i18n';
 
+/** In UTF-16 units. MAX_MESSAGE_LENGTH holds its encrypted size. */
+const MAX_WISH = 500;
+
 export type Draft = { content: string; print: number };
 
 interface CardWriterProps {
@@ -24,12 +27,15 @@ interface CardWriterProps {
     onDraft: (draft: Draft) => void;
     /** Resolves to false when the card could not be posted */
     onPost: () => Promise<boolean>;
+    /** Only for the creator of the group, on someone else's card. Resolves to false when it failed. */
+    onRemove?: () => Promise<boolean>;
 }
 
-export function CardWriter({ isOpen, onClose, recipientId, recipientName, isSelf, myName, position, onPrevious, onNext, draft, onDraft, onPost }: CardWriterProps) {
+export function CardWriter({ isOpen, onClose, recipientId, recipientName, isSelf, myName, position, onPrevious, onNext, draft, onDraft, onPost, onRemove }: CardWriterProps) {
     const { t } = useT();
     const [isPosting, setIsPosting] = useState(false);
     const [failedFor, setFailedFor] = useState<string | null>(null);
+    const [notRemoved, setNotRemoved] = useState<string | null>(null);
     const text = useRef<HTMLTextAreaElement>(null);
     const usedArrow = useRef(false);
     const name = isSelf ? t.yourself : recipientName;
@@ -46,6 +52,14 @@ export function CardWriter({ isOpen, onClose, recipientId, recipientName, isSelf
         setIsPosting(true);
         setFailedFor(null);
         if (!await onPost()) setFailedFor(recipientId);
+        setIsPosting(false);
+    };
+
+    const remove = async () => {
+        if (isPosting || !window.confirm(t.removeConfirm(recipientName))) return;
+        setIsPosting(true);
+        setNotRemoved(null);
+        if (!await onRemove?.()) setNotRemoved(recipientId);
         setIsPosting(false);
     };
 
@@ -80,7 +94,7 @@ export function CardWriter({ isOpen, onClose, recipientId, recipientName, isSelf
                         ref={text}
                         aria-label={t.wishFor(name)}
                         placeholder={isSelf ? t.selfPlaceholder : t.wishPlaceholder(recipientName)}
-                        maxLength={200}
+                        maxLength={MAX_WISH}
                         value={draft.content}
                         onChange={e => onDraft({ ...draft, content: e.target.value })}
                         className="mt-[18px] min-h-[170px] w-full flex-1 resize-none bg-transparent font-mincho text-xl font-medium leading-[1.7] outline-offset-6 placeholder:text-dash focus-visible:outline-1 focus-visible:outline-dash"
@@ -88,7 +102,7 @@ export function CardWriter({ isOpen, onClose, recipientId, recipientName, isSelf
                     <div className="mt-2 flex items-end justify-between gap-3">
                         <div className="min-w-0">
                             <span className="line-clamp-2 font-mincho text-xl font-extrabold [overflow-wrap:anywhere]">{myName}</span>
-                            <span className="text-sm text-muted">{draft.content.length} / 200</span>
+                            <span className="text-sm text-muted">{draft.content.length} / {MAX_WISH}</span>
                         </div>
                         <PrintArt print={draft.print} className="w-[130px] shrink-0" />
                     </div>
@@ -113,6 +127,8 @@ export function CardWriter({ isOpen, onClose, recipientId, recipientName, isSelf
                 <Button onClick={post} disabled={!draft.content.trim() || isPosting} className="w-full xl:bg-sumi xl:hover:bg-[#34333a]">
                     {isPosting ? t.posting : t.post}
                 </Button>
+                {notRemoved === recipientId && <p role="alert" className="font-bold text-vermilion xl:text-white">{t.removeFailed(recipientName)}</p>}
+                {onRemove && <Button variant="plain" size="sm" onClick={remove} disabled={isPosting} className="mt-2 self-center underline xl:text-white">{t.removeMember(recipientName)}</Button>}
             </div>
         </section>
     );

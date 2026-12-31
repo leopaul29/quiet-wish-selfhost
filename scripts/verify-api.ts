@@ -76,7 +76,7 @@ async function main() {
     const send = async (token: string, toUserId: string, text: string) => call('upsert-wish', {
         groupId, token, toUserId, backgroundId: 2, message: await encryptWish(wishKey, text, { groupId, toId: toUserId }),
     });
-    check('the longest card fits', (await send(memberToken, owner.userId, '🎍'.repeat(100))).status === 200);
+    check('the longest card fits', (await send(memberToken, owner.userId, '🎍'.repeat(250))).status === 200);
 
     // --- Reveal -----------------------------------------------------------
     const setReveal = async (date: string) => {
@@ -117,6 +117,34 @@ async function main() {
     const after = (await call('get-board', host)).body.data;
     check('15 cards saved at once are all kept', after.stats.receivedCount === 15, after.stats);
 
+    // --- Removing someone -------------------------------------------------
+    const [guest, other] = full.members.filter((m: { user_id: string }) => m.user_id !== full.identity.userId);
+    const guestOf = async (userId: string) => {
+        for (const g of guests) {
+            const { body } = await call('get-board', { groupId: crowd.groupId, token: g.authToken });
+            if (body.data.identity.userId === userId) return g.authToken;
+        }
+        throw new Error('guest not found');
+    };
+    const guestToken = await guestOf(guest.user_id);
+    const otherToken = await guestOf(other.user_id);
+    check('the board says who created the group', full.group.created_by === full.identity.userId, full.group);
+    await call('upsert-wish', { ...host, toUserId: guest.user_id, message: 'x' });
+    await call('upsert-wish', { ...host, toUserId: other.user_id, message: 'x' });
+    const remove = async (token: string, memberId?: string) => (await call('remove-member', { groupId: crowd.groupId, token, memberId })).status;
+    check('remove-member by someone else than the creator is rejected', await remove(otherToken, guest.user_id) === 403);
+    check('remove-member with a token from another group is rejected', await remove(ownerToken, guest.user_id) === 401);
+    check('the creator cannot remove themselves', await remove(host.token, full.identity.userId) === 400);
+    check('the creator removes a member', await remove(host.token, guest.user_id) === 200);
+    // As if the removed guest had saved a card at the same moment
+    await redis.hset(`group:${crowd.groupId}`, { [`wish:${guest.user_id}:${full.identity.userId}`]: { message: 'x', background_id: 1 } });
+    const left = (await call('get-board', host)).body.data;
+    check('the cards they wrote and received are gone, the others stay',
+        left.members.length === 15 && left.stats.receivedCount === 14 && left.sent.map((w: { to_user_id: string }) => w.to_user_id).join() === other.user_id, left);
+    const fields = Object.keys(await redis.hgetall(`group:${crowd.groupId}`) ?? {});
+    check('nothing else about them is stored', fields.filter(f => f.includes(guest.user_id)).length === 1 && fields.filter(f => f.startsWith('token:')).length === 15, fields);
+    check('their private link stops working', (await call('get-board', { groupId: crowd.groupId, token: guestToken })).status === 401);
+
     // --- Expiry -----------------------------------------------------------
     const reveal = Date.parse((await call('get-group', { groupId: crowd.groupId })).body.data.reveal_at);
     const expected = (reveal + 30 * 86_400_000 - Date.now()) / 1000;
@@ -148,7 +176,7 @@ async function main() {
 
     const write = async (more: object) => (await call('upsert-wish', { ...host, toUserId: full.identity.userId, message: 'x', ...more })).status;
     check('a card to a non-member is rejected', await write({ toUserId: 'anon_not_a_member' }) === 400);
-    check('a card over 1000 characters is rejected', await write({ message: 'x'.repeat(1001) }) === 400);
+    check('a card over 2048 characters is rejected', await write({ message: 'x'.repeat(2049) }) === 400);
     check('an unknown action is rejected', (await call('constructor')).status === 400);
     const badBody = await fetch(API_URL, { method: 'POST', body: 'not json' });
     check('a body that is not JSON is rejected', badBody.status === 400);

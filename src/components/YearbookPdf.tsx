@@ -15,7 +15,7 @@ export type Shape = 'tall' | 'wide';
 const W = 420, ART_H = 595;
 const SHAPES = {
     tall: { width: W, height: 800, top: 390, bottom: 410, night: 460, margin: 32, name: 62, nameLength: 250, sizes: [28, 24, 21, 18, 16], reply: [14] },
-    wide: { width: 2 * W, height: ART_H, top: ART_H, bottom: ART_H, night: ART_H, margin: 38, name: 78, nameLength: 310, sizes: [34, 29, 25, 22, 18, 15], reply: [16, 13] },
+    wide: { width: 2 * W, height: ART_H, top: ART_H, bottom: ART_H, night: ART_H, margin: 38, name: 78, nameLength: 310, sizes: [34, 29, 25, 22, 18, 15, 13, 12], reply: [16, 13, 11] },
 };
 /** A box exactly as tall as its page spills onto a second one */
 const SPILL = 0.5;

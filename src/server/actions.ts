@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { readGroup, writeFields, type GroupHash, type Member, type Meta, type StoredWish } from './db';
+import { deleteFields, readGroup, writeFields, type GroupHash, type Member, type Meta, type StoredWish } from './db';
 import { computeGroupStats } from './groupStats';
 import { isRevealPassed } from './reveal';
 import {
@@ -28,14 +28,15 @@ function requireCredentials(data: Data) {
     return { joinProof, authToken, wrappedKey };
 }
 
+const newUserId = () => `anon_${randomUUID()}`;
+
 /**
  * The fields of a new member. The id is made here, so a client can never claim
  * someone else's. The member brings their own token (derived in the browser from
  * their private link), of which only the hash is stored, and their wrapped copy
  * of the group secret, which only that link can unwrap.
  */
-async function newMemberFields(displayName: string, authToken: string, wrappedKey: string): Promise<GroupHash> {
-    const userId = `anon_${randomUUID()}`;
+async function newMemberFields(displayName: string, authToken: string, wrappedKey: string, userId = newUserId()): Promise<GroupHash> {
     return {
         [`member:${userId}`]: { displayName, wrappedKey },
         [`token:${await sha256(authToken)}`]: { userId },
@@ -67,8 +68,9 @@ async function createGroup(data: Data) {
     const id = randomUUID();
     const year = new Date().getUTCFullYear() + 1;
     // A date at 00:00 UTC; each viewer reaches it at their own midnight (see reveal.ts)
-    const meta: Meta = { name, year, reveal_at: `${year}-01-01T00:00:00Z`, invite_hash: await sha256(joinProof) };
-    await writeFields(id, meta.reveal_at, { meta, ...await newMemberFields(displayName, authToken, wrappedKey) });
+    const userId = newUserId();
+    const meta: Meta = { name, year, reveal_at: `${year}-01-01T00:00:00Z`, invite_hash: await sha256(joinProof), created_by: userId };
+    await writeFields(id, meta.reveal_at, { meta, ...await newMemberFields(displayName, authToken, wrappedKey, userId) });
     return { id };
 }
 
@@ -99,6 +101,24 @@ async function joinGroup(data: Data) {
     return { joined: true };
 }
 
+/** For the creator of the group only. Deletes the cards that person wrote and received too. */
+async function removeMember(data: Data) {
+    const { groupId, group, userId } = await authenticate(data);
+    const { memberId } = data;
+    if (typeof memberId !== 'string' || !memberId) throw new ApiError('Member ID is required');
+    if (metaOf(group).created_by !== userId) throw new ApiError('Only the creator of the group can remove someone', 403);
+    if (memberId === userId) throw new ApiError('The creator cannot leave the group');
+
+    const theirs = Object.entries(group).filter(([field, value]) => {
+        const [kind, a, b] = field.split(':');
+        return kind === 'token' ? (value as { userId: string }).userId === memberId
+            : kind !== 'meta' && (a === memberId || b === memberId);
+    }).map(([field]) => field);
+    // Someone already removed is not an error: the result is what was asked for
+    if (theirs.length) await deleteFields(groupId, theirs);
+    return { removed: true };
+}
+
 /** Writing and editing stay open after the reveal: friends write on the day too. */
 async function upsertWish(data: Data) {
     const { groupId, group, userId } = await authenticate(data);
@@ -127,7 +147,8 @@ async function getBoard(data: Data) {
         const [kind, a, b] = field.split(':');
         if (kind === 'member') {
             members.push({ user_id: a, profile: { display_name: (value as Member).displayName } });
-        } else if (kind === 'wish') {
+        // A card saved while its writer or reader was being removed can be left behind
+        } else if (kind === 'wish' && `member:${a}` in group && `member:${b}` in group) {
             wishes.push({ id: `${a}:${b}`, from_user_id: a, to_user_id: b, ...(value as StoredWish) });
         }
     }
@@ -143,7 +164,7 @@ async function getBoard(data: Data) {
     const me = group[`member:${userId}`] as Member;
     return {
         identity: { userId, groupId, displayName: me.displayName, wrappedKey: me.wrappedKey },
-        group: publicGroup(groupId, meta),
+        group: { ...publicGroup(groupId, meta), created_by: meta.created_by },
         members,
         sent: wishes.filter(w => w.from_user_id === userId),
         received: { hasSelfWish, isRevealed, wishes: received },
@@ -155,6 +176,7 @@ export const ACTIONS = new Map<unknown, (data: Data) => Promise<unknown>>([
     ['create-group', createGroup],
     ['get-group', getGroup],
     ['join-group', joinGroup],
+    ['remove-member', removeMember],
     ['upsert-wish', upsertWish],
     ['get-board', getBoard],
 ]);

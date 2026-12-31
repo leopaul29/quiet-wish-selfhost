@@ -1,7 +1,7 @@
 export const MAX_NAME_LENGTH = 50;
 export const MAX_GROUP_NAME_LENGTH = 80;
-// Encrypted form of a 200-char wish
-export const MAX_MESSAGE_LENGTH = 1000;
+// Encrypted form of a 500-char wish (MAX_WISH in CardWriter.tsx)
+export const MAX_MESSAGE_LENGTH = 2048;
 
 /** Hex SHA-256. Only hashes of the member tokens and join proofs are stored. */
 export async function sha256(text: string): Promise<string> {

@@ -89,6 +89,7 @@ Then ask the person to open the site, create a group and join it from a private 
 
 - Each member's private link is their only way back in. Nobody can restore it.
 - Cards open on January 1st at midnight, in each reader's own time zone. A group created after 00:00 UTC on January 1st opens a year later.
+- Only the person who created the group can remove someone: the link is under that person's card. It deletes the cards they wrote and received.
 - Groups are deleted 30 days after the reveal.
 - Upstash can delete a free database after about 30 days without use. It sends warning emails first.
 
@@ -123,6 +124,7 @@ After a change in `src/server/` or `src/app/api/`, also run `pnpm test:api` with
 - The member token is the only proof of identity. Never trust a user id sent in a request.
 - The server returns received cards only after the reader's midnight, and once they have written a card to themselves.
 - Every group has an expiry. Write group fields only through `writeFields`.
+- Only the creator of a group can remove someone. The server checks it against `created_by`.
 - Each card stays its own Redis field, so two people can save at the same time.
 - Never load a third-party script, tracker or widget: it could read the private links saved in the browser.
 - The photo in the yearbook never leaves the browser.

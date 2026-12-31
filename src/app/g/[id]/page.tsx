@@ -209,6 +209,13 @@ export default function PrivateGroupPage() {
         print: savedWish?.print ?? 1,
     };
 
+    const refresh = () => mockDb.getBoard(group.id, window.location.hash.slice(1)).then(board => {
+        if (!board) return;
+        setGroup(board.group);
+        setWishes(board.wishes);
+        setStats(board.stats);
+    });
+
     const handlePost = async () => {
         const toId = target.userId;
         const newWish: Wish = {
@@ -231,11 +238,18 @@ export default function PrivateGroupPage() {
         closePanel();
 
         // Refresh the progress, and the mail that a card to yourself may just have unlocked
-        mockDb.getBoard(group.id, window.location.hash.slice(1)).then(board => {
-            if (!board) return;
-            setWishes(board.wishes);
-            setStats(board.stats);
-        });
+        refresh();
+        return true;
+    };
+
+    const handleRemove = async () => {
+        const { userId } = target;
+        if (!await mockDb.removeMember(group.id, userId)) return false;
+
+        setGroup({ ...group, members: group.members.filter(m => m.userId !== userId) });
+        setWishes(all => all.filter(w => w.fromId !== userId && w.toId !== userId));
+        closePanel();
+        refresh();
         return true;
     };
 
@@ -386,6 +400,7 @@ export default function PrivateGroupPage() {
                 draft={draft}
                 onDraft={next => setDrafts(all => ({ ...all, [target.userId]: next }))}
                 onPost={handlePost}
+                onRemove={group.creatorId === myId && target.userId !== myId ? handleRemove : undefined}
             />
 
             {/* Files hold only what this member may see: wishes they wrote and, after the reveal, received */}

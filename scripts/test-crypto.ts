@@ -41,11 +41,11 @@ async function main() {
     check('wish moved to another recipient fails', await rejects(decryptWish(key, sealed, { ...ctx, toId: 'anon_a' })));
     check('wish under another group key fails', await rejects(decryptWish(await deriveWishKey(newSecret()), sealed, ctx)));
 
-    // Worst case for the 200-char UI limit: 100 surrogate pairs, 4 UTF-8 bytes each.
-    const longest = await encryptWish(key, '🎉'.repeat(100), ctx);
-    check('a maximal wish fits wishes_message_check (1000)', longest.length <= 1000);
-    const bmp = await encryptWish(key, '€'.repeat(200), ctx);
-    check('200 three-byte chars fit too', bmp.length <= 1000);
+    // Worst case for the 500-char UI limit: 250 surrogate pairs, 4 UTF-8 bytes each.
+    const longest = await encryptWish(key, '🎉'.repeat(250), ctx);
+    check('a maximal wish fits wishes_message_check (2048)', longest.length <= 2048);
+    const bmp = await encryptWish(key, '€'.repeat(500), ctx);
+    check('500 three-byte chars fit too', bmp.length <= 2048);
 }
 
 main().catch(e => { console.error('❌', e.message); process.exit(1); });

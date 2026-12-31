@@ -35,7 +35,7 @@ HKDF is one-way, so the server sees `authToken` and `joinProof` but can't get `M
 
 **Wish ciphertext binds its recipient.** Encrypt with `additionalData = groupId|toUserId`. A server that moves a ciphertext to another recipient (for example, shows A's self-wish to B) fails the GCM check, and the board shows a "couldn't decrypt" notice (`Wish.undecryptable`) instead of the wrong wish. It never falls back to showing ciphertext. The sender is not bound, so a server could still swap two wishes addressed to the same person, or relabel their senders.
 
-**Ciphertext format:** `Base64( 12-byte IV │ ciphertext │ 16-byte GCM tag )` in the `message` of a `wish:{from}:{to}` field. A worst-case 200-char wish is ≤ 628 bytes, ≤ 840 chars, under the 1000-char cap (`MAX_MESSAGE_LENGTH`).
+**Ciphertext format:** `Base64( 12-byte IV │ ciphertext │ 16-byte GCM tag )` in the `message` of a `wish:{from}:{to}` field. A worst-case 500-char wish is ≤ 1528 bytes, ≤ 2040 chars, under the 2048-char cap (`MAX_MESSAGE_LENGTH`).
 
 ---
 
@@ -70,6 +70,7 @@ Wrapping `G` per member keeps the private link to one 22-char value, and a membe
 | `join-group` | Same validation; then `H(joinProof)` must equal `invite_hash`, else 403 (also for an unknown group id). |
 | `get-group` | Public: name, year, reveal date. No key material for anyone. |
 | `get-board` | Needs the member's token. `identity.wrappedKey` is the caller's own; the member list never includes one. |
+| `remove-member` | Creator only, else 403. Deletes the member with every card they wrote or received. `G` does not change, so someone who still has the invite link can join again. |
 | `upsert-wish` | Needs the member's token. The sender always comes from the token. |
 
 The client picks its own credential (`authToken`). That's safe because the server still makes the `anon_<uuid>` user id, and a weak token only hurts the member who chose it. The server checks the format, and refuses a token already used in the group.

@@ -1,6 +1,6 @@
 /**
  * Storage: one Redis hash per group, `group:{id}`, with these fields.
- *   meta               name, reveal date, hash of the join proof
+ *   meta               name, reveal date, hash of the join proof, who created the group
  *   member:{userId}    display name and wrapped group key
  *   token:{sha256}     which member a token belongs to
  *   wish:{from}:{to}   ciphertext and picture
@@ -10,7 +10,7 @@
 import { Redis } from '@upstash/redis';
 import { sha256 } from './validate';
 
-export type Meta = { name: string; year: number; reveal_at: string; invite_hash: string };
+export type Meta = { name: string; year: number; reveal_at: string; invite_hash: string; created_by?: string };
 export type Member = { displayName: string; wrappedKey: string };
 export type StoredWish = { message: string; background_id: number };
 type Token = { userId: string };
@@ -42,6 +42,9 @@ export async function writeFields(id: string, revealAt: string, fields: GroupHas
     const expiresAt = Date.parse(revealAt) / 1000 + DAYS_KEPT_AFTER_REVEAL * 86_400;
     await redis().eval(WRITE_FIELDS, [groupKey(id)], [expiresAt, ...Object.entries(fields).flat()]);
 }
+
+/** One command, so a member and their cards go together. */
+export const deleteFields = (id: string, fields: string[]) => redis().hdel(groupKey(id), ...fields);
 
 // Requests per IP per window. Creating and joining write new members, so they get
 // a much tighter budget. A family or party on one Wi-Fi shares an IP, hence 30 joins

@@ -5,6 +5,8 @@ Private New Year cards for your family and friends. Everyone writes to everyone,
 - **Only a link to join.** No account and no password.
 - **Sealed until midnight,** in each reader's own time zone, and only once they have written a card to themselves.
 - **Encrypted in the browser.** The server never receives the key, so it cannot read the cards. See [docs/ENCRYPTION.md](docs/ENCRYPTION.md) for what this does and does not protect.
+- **Room for a real message.** A card holds up to 500 characters.
+- **Mistakes can be fixed.** Whoever created the group can remove someone, along with the cards that person wrote and received.
 - **Something to keep.** Members can save a PDF yearbook or a backup file.
 - **Then it disappears.** A group is deleted 30 days after the reveal.
 - In English, French, Japanese and Korean.
@@ -66,7 +68,8 @@ One Next.js app: the pages, and one API route (`src/app/api/route.ts`) with its 
 
 ## Limits
 
-- A lost private link cannot be recovered.
+- A lost private link cannot be recovered. If the creator loses theirs, nobody can remove people from the group.
+- Removing someone is not a ban: with the invite link, they can join again.
 - Whoever hosts the app can see group names, member names and who wrote to whom, but not the messages.
 - The host also serves the app's code, so members need to trust the host.
 - All members share the group key. Only the server keeps the cards sealed until the reveal.

@@ -27,7 +27,7 @@ export type GroupMember = {
 export type Group = {
     id: string
     name: string
-    creatorId: string
+    creatorId?: string  // the only one who can remove people
     members: GroupMember[]
     reveal_at?: string
     year?: number
@@ -231,6 +231,9 @@ export const mockDb = {
         });
     },
 
+    // Creator only. Deletes the cards this member wrote and received too. Null on failure.
+    removeMember: (groupId: string, memberId: string) => sendAction('remove-member', { groupId, memberId }),
+
     // Everything a member screen needs in one call: identity, group (with members
     // and the key held in the browser), decrypted wishes sent and received, and
     // stats. `token` is the private link secret. Null when it is invalid or not
@@ -262,6 +265,7 @@ export const mockDb = {
 
         const group: Group = {
             ...board.group,
+            creatorId: board.group.created_by,
             inviteSecret,
             members: (board.members ?? []).map((m: { user_id: string; profile?: { display_name?: string } }) => ({
                 userId: m.user_id,

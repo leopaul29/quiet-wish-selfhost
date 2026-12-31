@@ -120,6 +120,9 @@ const en = {
     post: 'Stamp and post',
     posting: 'Posting...',
     saveFailed: 'Your card was not posted. Check your connection and try again: your text is still here.',
+    removeMember: (name: string) => `Remove ${name} from the group`,
+    removeConfirm: (name: string) => `Remove ${name} from the group? Every card they wrote or received is deleted, and their private link stops working. This cannot be undone.`,
+    removeFailed: (name: string) => `${name} was not removed. Check your connection and try again.`,
 
     // Read
     preparing: 'Untying your cards...',
@@ -286,6 +289,9 @@ const fr: Dict = {
     post: 'Timbrer et poster',
     posting: 'Envoi...',
     saveFailed: "Votre carte n'est pas partie. Vérifiez votre connexion et réessayez : votre texte est toujours là.",
+    removeMember: (name) => `Retirer ${name} du groupe`,
+    removeConfirm: (name) => `Retirer ${name} du groupe ? Toutes les cartes écrites ou reçues par cette personne seront supprimées, et son lien privé ne marchera plus. C'est définitif.`,
+    removeFailed: (name) => `${name} est toujours dans le groupe. Vérifiez votre connexion et réessayez.`,
 
     preparing: 'On détache vos cartes...',
     mailHere: 'Le courrier est arrivé',
@@ -447,6 +453,9 @@ const ja: Dict = {
     post: '切手を貼って投函',
     posting: '投函中...',
     saveFailed: '投函できませんでした。接続を確認して、もう一度お試しください。書いた文章は残っています。',
+    removeMember: (name) => `${name}さんをグループから外す`,
+    removeConfirm: (name) => `${name}さんをグループから外しますか？ この人が書いた年賀状と、この人宛ての年賀状はすべて削除され、マイリンクも使えなくなります。元には戻せません。`,
+    removeFailed: (name) => `${name}さんを外せませんでした。接続を確認して、もう一度お試しください。`,
 
     preparing: '年賀状の束をほどいています...',
     mailHere: '年賀状が届きました',
@@ -608,6 +617,9 @@ const ko: Dict = {
     post: '우표 붙여 부치기',
     posting: '부치는 중...',
     saveFailed: '연하장을 부치지 못했어요. 연결을 확인하고 다시 시도해 주세요. 쓴 글은 그대로 있어요.',
+    removeMember: (name) => `${name} 님을 그룹에서 내보내기`,
+    removeConfirm: (name) => `${name} 님을 그룹에서 내보낼까요? 이 사람이 쓰거나 받은 연하장이 모두 삭제되고 개인 링크도 쓸 수 없게 돼요. 되돌릴 수 없어요.`,
+    removeFailed: (name) => `${name} 님을 내보내지 못했어요. 연결을 확인하고 다시 시도해 주세요.`,
 
     preparing: '연하장 묶음을 푸는 중...',
     mailHere: '연하장이 도착했어요',
