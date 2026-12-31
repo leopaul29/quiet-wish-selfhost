@@ -208,6 +208,8 @@ export const mockDb = {
             groupId, displayName, authToken, wrappedKey, joinProof: await deriveJoinProof(inviteSecret)
         });
         if (!result?.joined) return null;
+        // Whoever used this device before saved their own link, not this one
+        try { localStorage.removeItem(linkSavedKey(groupId)); } catch { /* storage blocked */ }
         saveToken(groupId, linkSecret);
         return { token: linkSecret };
     },

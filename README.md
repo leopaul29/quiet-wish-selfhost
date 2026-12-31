@@ -69,6 +69,7 @@ One Next.js app: the pages, and one API route (`src/app/api/route.ts`) with its 
 ## Limits
 
 - A lost private link cannot be recovered. If the creator loses theirs, nobody can remove people from the group.
+- A device remembers one member per group. The browser inside a chat app (LINE, Messenger, Instagram) counts as another device, so people should open the invite link in their usual browser.
 - Removing someone is not a ban: with the invite link, they can join again.
 - Whoever hosts the app can see group names, member names and who wrote to whom, but not the messages.
 - The host also serves the app's code, so members need to trust the host.

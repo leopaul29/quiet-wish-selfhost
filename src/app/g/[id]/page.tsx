@@ -12,22 +12,17 @@ import { mockDb, getStoredToken, isLinkRejected, isLinkSaved, markLinkSaved, typ
 import { useRevealLogic } from '@/lib/useRevealLogic';
 import { localRevealTime } from '@/lib/reveal';
 import { findWishTo, getReceivedWishes } from '@/lib/wishHelpers';
-import { cn } from '@/lib/utils';
+import { cn, copyText, isInAppBrowser, shareLink } from '@/lib/utils';
 import { exportWishesToJson, exportWishesToPdf } from '@/lib/export';
 import { useT } from '@/lib/i18n';
 
 // Hours until the reveal at this viewer's midnight
 const hoursUntilReveal = (revealAt: string) => (localRevealTime(revealAt).getTime() - Date.now()) / 3_600_000;
 
-// Resolves to whether the text reached the clipboard; when the browser refuses, shows it to copy by hand
-const copyText = (text: string, byHand: string) =>
-    navigator.clipboard.writeText(text).then(() => true, () => { window.prompt(byHand, text); return false; });
-
 // Browsers cannot add a page to favorites from a button, so tell people where theirs keeps it
 const favoriteHint = (): 'favoriteInApp' | 'favoriteIphone' | 'favoriteAndroid' | 'favoriteMac' | 'favoritePc' => {
     const ua = navigator.userAgent;
-    // Links opened inside these apps get a browser of their own, with no favorites
-    if (/\bLine\/|FBAN|FBAV|Instagram/.test(ua)) return 'favoriteInApp';
+    if (isInAppBrowser()) return 'favoriteInApp';
     if (/Android/.test(ua)) return 'favoriteAndroid';
     // iPads present themselves as Macs
     if (/iPhone|iPad/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1)) return 'favoriteIphone';
@@ -52,6 +47,7 @@ export default function PrivateGroupPage() {
     const [justPosted, setJustPosted] = useState<string | null>(null);
     const [copied, setCopied] = useState<'private' | 'invite' | null>(null);
     const [linkSaved, setLinkSaved] = useState(true);
+    const [fromInvite, setFromInvite] = useState(false);
     const footer = useRef<HTMLElement>(null);
     const [skippedBundle, setSkippedBundle] = useState(false);
 
@@ -103,6 +99,12 @@ export default function PrivateGroupPage() {
                 // Put it back in the address, or a favorite made here would not open anywhere else.
                 if (!window.location.hash) window.history.replaceState(null, '', `#${getStoredToken(groupId)}`);
 
+                // The invite page sent this member here. Say it once, and keep the address clean for a favorite.
+                if (window.location.search === '?back') {
+                    setFromInvite(true);
+                    window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+                }
+
                 setCurrentUser({
                     id: board.identity.userId,
                     name: board.identity.displayName,
@@ -145,7 +147,7 @@ export default function PrivateGroupPage() {
         };
     }, [groupId]);
 
-    const privateLink = () => `${window.location.origin}/g/${groupId}${window.location.hash}`;
+    const privateLink = () => shareLink(`/g/${groupId}`, window.location.hash.slice(1));
     const copyPrivateLink = async () => {
         if (await copyText(privateLink(), t.copyByHand)) setCopied('private');
     };
@@ -159,7 +161,7 @@ export default function PrivateGroupPage() {
     const shareInviteLink = async () => {
         // The invite secret travels in the fragment so it never reaches a server log
         if (!group?.inviteSecret) return;
-        const url = `${window.location.origin}/group/${groupId}#${group.inviteSecret}`;
+        const url = shareLink(`/group/${groupId}`, group.inviteSecret);
         // Phones open the share sheet (WhatsApp, LINE...); cancelling it is not an error
         if (navigator.share) {
             await navigator.share({ title: t.shareTitle(group.name), url }).catch(() => {});
@@ -258,6 +260,13 @@ export default function PrivateGroupPage() {
         <Button variant="outline" size="sm" className="shrink-0" onClick={shareInviteLink}>{copied === 'invite' ? t.linkCopied : t.invite}</Button>
     );
 
+    const welcomeBack = fromInvite && (
+        <p className="relative z-10 flex flex-wrap items-center gap-x-3 bg-sumi px-[22px] text-[15px] text-white xl:px-14">
+            <span className="min-w-0 py-2 [overflow-wrap:anywhere]">{t.welcomeBack(currentUser.name)}</span>
+            {group.inviteSecret && <a href={`/group/${groupId}?new#${group.inviteSecret}`} className="flex min-h-11 items-center underline underline-offset-4">{t.notYou}</a>}
+        </p>
+    );
+
     const covered = panel === 'keep' ? 'invisible' : panel ? 'max-xl:invisible' : '';
 
     // After midnight, the mail stays tied until you have written to yourself
@@ -267,6 +276,7 @@ export default function PrivateGroupPage() {
         <div className="flex min-h-dvh">
             {isBundled ? (
                 <main className={cn('min-w-0 flex-1 bg-vermilion text-white', covered)}>
+                    {welcomeBack}
                     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-[22px] pt-4 pb-10">
                         <LangToggle className="-mr-3 self-end" />
                         <h1 className="max-w-[260px] font-mincho text-[40px] font-extrabold leading-[1.1]">{t.mailWaiting}</h1>
@@ -284,6 +294,7 @@ export default function PrivateGroupPage() {
                 </main>
             ) : (
                 <main className={cn('relative flex min-w-0 flex-1 flex-col overflow-hidden', covered)}>
+                    {welcomeBack}
                     {isRevealDatePassed ? (
                         <header className="bg-vermilion px-[22px] pt-4 pb-6 text-white xl:px-14 xl:pt-8">
                             <LangToggle className="-mr-3 justify-end" />
@@ -308,7 +319,7 @@ export default function PrivateGroupPage() {
                             )}
                         </header>
                     ) : (
-                        <header>
+                        <header className="relative">
                             <div aria-hidden="true" className="absolute -top-[76px] -right-[118px] h-[290px] w-[290px] rounded-full bg-vermilion" />
                             <Sheep onSun className="absolute top-[84px] right-3.5 w-[138px]" />
                             <LangToggle className="absolute top-3 right-3 z-10" />

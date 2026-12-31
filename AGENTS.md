@@ -88,6 +88,7 @@ Then ask the person to open the site, create a group and join it from a private 
 ### Tell the person
 
 - Each member's private link is their only way back in. Nobody can restore it.
+- Open the invite link in the usual browser, not inside a chat app, which may not remember who joined.
 - Cards open on January 1st at midnight, in each reader's own time zone. A group created after 00:00 UTC on January 1st opens a year later.
 - Only the person who created the group can remove someone: the link is under that person's card. It deletes the cards they wrote and received.
 - Groups are deleted 30 days after the reveal.
@@ -127,5 +128,6 @@ After a change in `src/server/` or `src/app/api/`, also run `pnpm test:api` with
 - Only the creator of a group can remove someone. The server checks it against `created_by`.
 - Each card stays its own Redis field, so two people can save at the same time.
 - Never load a third-party script, tracker or widget: it could read the private links saved in the browser.
+- Build every link people send with `shareLink` (`src/lib/utils.ts`): it asks LINE to open the link in the phone's usual browser.
 - The photo in the yearbook never leaves the browser.
 - Never renumber the card pictures (`PRINTS` in `src/components/nengajo.tsx`): saved cards refer to them by number.
