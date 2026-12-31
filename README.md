@@ -2,14 +2,28 @@
 
 Private New Year cards for your family and friends. Everyone writes to everyone, and the cards open at midnight on January 1st.
 
-> **Work in progress.** The app and its API work locally. The guide for deploying to Vercel is not written yet.
-
 - **Only a link to join.** No account and no password.
 - **Sealed until midnight,** in each reader's own time zone, and only once they have written a card to themselves.
 - **Encrypted in the browser.** The server never receives the key, so it cannot read the cards. See [docs/ENCRYPTION.md](docs/ENCRYPTION.md) for what this does and does not protect.
 - **Something to keep.** Members can save a PDF yearbook or a backup file.
 - **Then it disappears.** A group is deleted 30 days after the reveal.
 - In English, French, Japanese and Korean.
+
+## Put it online
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fleopaul29%2Fquiet-wish-selfhost&project-name=quiet-wish&repository-name=quiet-wish&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22upstash%22%2C%22productSlug%22%3A%22upstash-kv%22%2C%22protocol%22%3A%22storage%22%7D%5D)
+
+You need a free [Vercel](https://vercel.com) account and a GitHub, GitLab or Bitbucket account.
+
+1. Click the button and sign in. Vercel copies this repository to your account.
+2. When Vercel offers to add **Upstash**, accept its terms, choose the free plan and leave *Eviction* off. This is where the encrypted cards are stored. Any region works; *Washington, D.C. (iad1)* is the closest to the app.
+3. When the deployment is ready, open your site, create a group and send the invite link.
+
+**Or ask a coding agent.** Give it the address of this repository and say "deploy this for me". It follows [AGENTS.md](AGENTS.md). You only sign in to Vercel and accept Upstash's terms.
+
+> These steps follow the Vercel documentation, but have not been tried on a new account yet. If one of them fails, please open an issue.
+
+Upstash can delete a free database after about 30 days without use, and sends warning emails first. Create your group in December rather than months ahead.
 
 ## Run it locally
 
