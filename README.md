@@ -4,7 +4,7 @@ Private New Year cards for your family and friends. Everyone writes to everyone,
 
 - **Only a link to join.** No account and no password.
 - **Sealed until midnight,** in each reader's own time zone, and only once they have written a card to themselves.
-- **Encrypted in the browser.** The server never receives the key, so it cannot read the cards. See [docs/ENCRYPTION.md](docs/ENCRYPTION.md) for what this does and does not protect.
+- **On your own server.** The cards stay in your database, with no tracker. They are not end-to-end encrypted: whoever hosts the app can read them.
 - **Room for a real message.** A card holds up to 500 characters.
 - **Mistakes can be fixed.** Whoever created the group can remove someone, along with the cards that person wrote and received.
 - **A lost link can be replaced.** Whoever created the group can send someone a new one.
@@ -19,7 +19,7 @@ Private New Year cards for your family and friends. Everyone writes to everyone,
 You need a free [Vercel](https://vercel.com) account and a GitHub, GitLab or Bitbucket account.
 
 1. Click the button and sign in. Vercel copies this repository to your account.
-2. When Vercel offers to add **Upstash**, accept its terms, choose the free plan and leave *Eviction* off. This is where the encrypted cards are stored. Any region works; *Washington, D.C. (iad1)* is the closest to the app.
+2. When Vercel offers to add **Upstash**, accept its terms, choose the free plan and leave *Eviction* off. This is where the cards are stored. Any region works; *Washington, D.C. (iad1)* is the closest to the app.
 3. When the deployment is ready, open your site, create a group and send the invite link.
 
 **Or ask a coding agent.** Give it the address of this repository and say "deploy this for me". It follows [AGENTS.md](AGENTS.md). You only sign in to Vercel and accept Upstash's terms.
@@ -72,7 +72,7 @@ Open http://localhost:3000.
 | Command | What it checks |
 |---|---|
 | `pnpm lint` | Code style |
-| `pnpm test` | Encryption, reveal time, group progress, yearbook text. No database needed |
+| `pnpm test` | Reveal time, group progress, yearbook text. No database needed |
 | `pnpm test:api` | The API: access rules, reveal, simultaneous saves, expiry. Needs the app running and the two variables above in your shell. Never point it at a real database |
 
 ## How it works
@@ -85,9 +85,8 @@ One Next.js app: the pages, and one API route (`src/app/api/route.ts`) with its 
 - A recovery link opens the seat for whoever uses it first, the creator included. If that is not the member, their old link stops working and the recovery link says it was used, so they can tell.
 - A device remembers one member per group. The browser inside a chat app (LINE, Messenger, Instagram) counts as another device, so people should open the invite link in their usual browser.
 - Removing someone is not a ban: with the invite link, they can join again.
-- Whoever hosts the app can see group names, member names and who wrote to whom, but not the messages.
-- The host also serves the app's code, so members need to trust the host.
-- All members share the group key. Only the server keeps the cards sealed until the reveal.
+- Whoever hosts the app can read every card, even before the reveal, and so can anyone who gets into the database. Tell your group, and keep the database token to yourself.
+- Private links are stored only as hashes, so the database does not reveal them.
 
 ## License
 

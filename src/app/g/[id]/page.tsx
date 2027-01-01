@@ -85,7 +85,7 @@ export default function PrivateGroupPage() {
 
         const loadData = async () => {
             try {
-                // One call: identity, group, wishes (decrypted) and stats
+                // One call: identity, group, wishes and stats
                 const board = await mockDb.getBoard(groupId, token);
                 if (!board) {
                     // Only a link the server rejected is "invalid"; a network or server
@@ -160,7 +160,7 @@ export default function PrivateGroupPage() {
 
     const shareInviteLink = async () => {
         // The invite secret travels in the fragment so it never reaches a server log
-        if (!group?.inviteSecret) return;
+        if (!group) return;
         const url = shareLink(`/group/${groupId}`, group.inviteSecret);
         // Phones open the share sheet (WhatsApp, LINE...); cancelling it is not an error
         if (navigator.share) {
@@ -207,7 +207,7 @@ export default function PrivateGroupPage() {
     const position = members.indexOf(target);
     const savedWish = findWishTo(wishes, myId, target.userId);
     const draft: Draft = drafts[target.userId] ?? {
-        content: savedWish && !savedWish.undecryptable ? savedWish.content : '',
+        content: savedWish?.content ?? '',
         print: savedWish?.print ?? 1,
     };
 
@@ -230,8 +230,8 @@ export default function PrivateGroupPage() {
             print: draft.print
         };
 
-        // Encrypt and send; on failure the draft stays and the panel says so
-        const saved = await mockDb.createWish(newWish, group);
+        // On failure the draft stays and the panel says so
+        const saved = await mockDb.createWish(newWish);
         if (!saved) return false;
 
         setWishes(all => [...all.filter(w => !(w.fromId === myId && w.toId === toId)), newWish]);
@@ -256,19 +256,19 @@ export default function PrivateGroupPage() {
     };
 
     const handleNewLink = async () => {
-        const fragment = await mockDb.createRecovery(group, target.userId);
-        return fragment && shareLink(`/recover/${group.id}`, fragment);
+        const code = await mockDb.createRecovery(group.id, target.userId);
+        return code && shareLink(`/recover/${group.id}`, code);
     };
 
     const openMail = () => router.push(`/g/${groupId}/wishes${window.location.hash}`);
-    const inviteButton = !isAlone && group.inviteSecret && (
+    const inviteButton = !isAlone && (
         <Button variant="outline" size="sm" className="shrink-0" onClick={shareInviteLink}>{copied === 'invite' ? t.linkCopied : t.invite}</Button>
     );
 
     const welcomeBack = fromInvite && (
         <p className="relative z-10 flex flex-wrap items-center gap-x-3 bg-sumi px-[22px] text-[15px] text-white xl:px-14">
             <span className="min-w-0 py-2 [overflow-wrap:anywhere]">{t.welcomeBack(currentUser.name)}</span>
-            {group.inviteSecret && <a href={`/group/${groupId}?new#${group.inviteSecret}`} className="flex min-h-11 items-center underline underline-offset-4">{t.notYou}</a>}
+            <a href={`/group/${groupId}?new#${group.inviteSecret}`} className="flex min-h-11 items-center underline underline-offset-4">{t.notYou}</a>
         </p>
     );
 
@@ -340,7 +340,7 @@ export default function PrivateGroupPage() {
                     )}
 
                     {/* Alone, inviting comes before everything else */}
-                    {isAlone && group.inviteSecret && (
+                    {isAlone && (
                         <section className={cn('relative bg-sumi px-[22px] py-[22px] text-white xl:px-14', !isRevealDatePassed && 'mt-7')}>
                             <div className="flex max-w-md flex-col gap-2.5">
                                 <h2 className="font-mincho text-[23px] font-extrabold">{t.inviteTitle}</h2>
@@ -417,7 +417,7 @@ export default function PrivateGroupPage() {
                 onDraft={next => setDrafts(all => ({ ...all, [target.userId]: next }))}
                 onPost={handlePost}
                 onRemove={group.creatorId === myId && target.userId !== myId ? handleRemove : undefined}
-                onNewLink={group.creatorId === myId && target.userId !== myId && group.inviteSecret ? handleNewLink : undefined}
+                onNewLink={group.creatorId === myId && target.userId !== myId ? handleNewLink : undefined}
             />
 
             {/* Files hold only what this member may see: wishes they wrote and, after the reveal, received */}

@@ -21,7 +21,7 @@ export default function PrivateWishesPage() {
 
     useEffect(() => {
         const token = window.location.hash.slice(1);
-        // One call: identity, group (names + decryption key) and decrypted wishes
+        // One call: identity, group (names) and wishes
         mockDb.getBoard(groupId, token).then(b => {
             if (b) setBoard({ group: b.group, wishes: b.wishes, me: { id: b.identity.userId, name: b.identity.displayName } });
             else setError(isLinkRejected() ? 'invalidLink' : 'connectionError');

@@ -87,6 +87,7 @@ Then ask the person to open the site, create a group and join it from a private 
 
 ### Tell the person
 
+- Whoever hosts the app can read every card. The members should know that.
 - Each member's private link is their way back in. If they lose it, the creator of the group can send a new one from that person's card. If the creator loses theirs, the host can make one: see "Lost links" in [README.md](README.md#lost-links).
 - Open the invite link in the usual browser, not inside a chat app, which may not remember who joined.
 - Cards open on January 1st at midnight, in each reader's own time zone. A group created after 00:00 UTC on January 1st opens a year later.
@@ -114,14 +115,15 @@ After a change in `src/server/` or `src/app/api/`, also run `pnpm test:api` with
 |---|---|
 | `src/server/` | The API: actions, access rules, reveal check, Redis storage |
 | `src/lib/store.ts` | The only place where the browser calls the API |
-| `src/lib/crypto.ts` | Encryption and keys, explained in `docs/ENCRYPTION.md` |
+| `src/lib/secret.ts` | The random secrets in the links |
 | `src/lib/reveal.ts`, `src/server/reveal.ts` | The reveal time, in the browser and on the server. `scripts/test-reveal.ts` checks that they agree |
 | `src/lib/i18n.ts` | All interface text, in four languages. A missing translation fails the build |
 | `src/components/YearbookPdf.tsx`, `src/lib/ink.ts` | The PDF yearbook |
 
 ### Rules that must hold
 
-- The server never receives a readable card, the group key or a private link. Encrypt and decrypt in the browser only.
+- Cards are not encrypted, so the host can read them. Never claim otherwise in the interface or the docs.
+- Store private links and recovery codes only as hashes, never log them, and keep them after `#` in a link.
 - The member token is the only proof of identity. Never trust a user id sent in a request.
 - The server returns received cards only after the reader's midnight, and once they have written a card to themselves.
 - Every group has an expiry. Write group fields only through `writeFields`, or `claimSeat`, which keeps the expiry of a group that exists.

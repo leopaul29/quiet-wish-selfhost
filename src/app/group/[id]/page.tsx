@@ -9,8 +9,8 @@ import { mockDb, getStoredToken, isLinkRejected, lastApiError, lastApiStatus } f
 import { copyText, isInAppBrowser, shareLink } from '@/lib/utils';
 import { useT } from '@/lib/i18n';
 
-// Invite link: /group/{groupId}#{inviteSecret}, the group secret. The fragment
-// never reaches a server log or the API. People keep opening it from their chat, so a
+// Invite link: /group/{groupId}#{inviteSecret}. The fragment
+// never reaches a server log. People keep opening it from their chat, so a
 // device that already joined goes to its own page. `?new` lets someone else join here.
 export default function JoinGroupPage() {
     const params = useParams();

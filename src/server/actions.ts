@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { isLinkSecret } from '../lib/secret';
 import { claimSeat, deleteFields, readGroup, writeFields, writeRecovery, type GroupHash, type Member, type Meta, type Recovery, type StoredWish } from './db';
 import { computeGroupStats } from './groupStats';
 import { isRevealPassed } from './reveal';
 import {
-    cleanText, isDerivedSecret, isGroupId, isWrappedKey, sha256,
+    cleanText, isGroupId, sha256,
     MAX_GROUP_NAME_LENGTH, MAX_MESSAGE_LENGTH, MAX_NAME_LENGTH,
 } from './validate';
 
@@ -14,32 +15,26 @@ export class ApiError extends Error {
 
 type Data = Record<string, unknown>;
 
-const CREDENTIAL_ERROR = 'joinProof, authToken and wrappedKey are required (update the app)';
-
 const metaOf = (group: GroupHash) => group.meta as Meta;
 
 const publicGroup = (id: string, { name, year, reveal_at }: Meta) => ({ id, name, year, reveal_at });
 
-function requireCredentials(data: Data) {
-    const { joinProof, authToken, wrappedKey } = data;
-    if (!isDerivedSecret(joinProof) || !isDerivedSecret(authToken) || !isWrappedKey(wrappedKey)) {
-        throw new ApiError(CREDENTIAL_ERROR);
-    }
-    return { joinProof, authToken, wrappedKey };
+function requireSecrets({ inviteSecret, newToken }: Data) {
+    if (!isLinkSecret(inviteSecret) || !isLinkSecret(newToken)) throw new ApiError('inviteSecret and newToken are required');
+    return { inviteSecret, newToken };
 }
 
 const newUserId = () => `anon_${randomUUID()}`;
 
 /**
  * The fields of a new member. The id is made here, so a client can never claim
- * someone else's. The member brings their own token (derived in the browser from
- * their private link), of which only the hash is stored, and their wrapped copy
- * of the group secret, which only that link can unwrap.
+ * someone else's. The member brings their own token (the secret of their private
+ * link, made in the browser), of which only the hash is stored.
  */
-async function newMemberFields(displayName: string, authToken: string, wrappedKey: string, userId = newUserId()): Promise<GroupHash> {
+async function newMemberFields(displayName: string, newToken: string, userId = newUserId()): Promise<GroupHash> {
     return {
-        [`member:${userId}`]: { displayName, wrappedKey },
-        [`token:${await sha256(authToken)}`]: { userId },
+        [`member:${userId}`]: { displayName },
+        [`token:${await sha256(newToken)}`]: { userId },
     };
 }
 
@@ -50,7 +45,7 @@ async function newMemberFields(displayName: string, authToken: string, wrappedKe
  */
 async function authenticate(data: Data) {
     const { groupId, token } = data;
-    if (!isDerivedSecret(token)) throw new ApiError('A valid access token is required for this action', 401);
+    if (!isLinkSecret(token)) throw new ApiError('A valid access token is required for this action', 401);
     const group = isGroupId(groupId) ? await readGroup(groupId) : null;
     const owner = group?.[`token:${await sha256(token)}`] as { userId: string } | undefined;
     if (!group || !owner) throw new ApiError('Invalid or expired access token', 401);
@@ -63,14 +58,14 @@ async function createGroup(data: Data) {
     if (!name || !displayName) {
         throw new ApiError(`Group name (max ${MAX_GROUP_NAME_LENGTH}) and your name (max ${MAX_NAME_LENGTH}) are required`);
     }
-    const { joinProof, authToken, wrappedKey } = requireCredentials(data);
+    const { inviteSecret, newToken } = requireSecrets(data);
 
     const id = randomUUID();
     const year = new Date().getUTCFullYear() + 1;
     // A date at 00:00 UTC; each viewer reaches it at their own midnight (see reveal.ts)
     const userId = newUserId();
-    const meta: Meta = { name, year, reveal_at: `${year}-01-01T00:00:00Z`, invite_hash: await sha256(joinProof), created_by: userId };
-    await writeFields(id, meta.reveal_at, { meta, ...await newMemberFields(displayName, authToken, wrappedKey, userId) });
+    const meta: Meta = { name, year, reveal_at: `${year}-01-01T00:00:00Z`, invite_secret: inviteSecret, created_by: userId };
+    await writeFields(id, meta.reveal_at, { meta, ...await newMemberFields(displayName, newToken, userId) });
     return { id };
 }
 
@@ -82,22 +77,22 @@ async function getGroup({ groupId }: Data) {
 }
 
 /**
- * Requires the join proof derived from the secret part of the invite link, not
+ * Requires the secret part of the invite link, not
  * just the group id, which appears in every member's private link.
  */
 async function joinGroup(data: Data) {
     const { groupId } = data;
     const displayName = cleanText(data.displayName, MAX_NAME_LENGTH);
     if (!displayName) throw new ApiError(`Your name (max ${MAX_NAME_LENGTH}) is required`);
-    const { joinProof, authToken, wrappedKey } = requireCredentials(data);
+    const { inviteSecret, newToken } = requireSecrets(data);
 
     const group = isGroupId(groupId) ? await readGroup(groupId) : null;
-    // No such group gets the same answer as a wrong proof, so the id alone reveals nothing
-    if (!group || await sha256(joinProof) !== metaOf(group).invite_hash) {
+    // No such group gets the same answer as a wrong secret, so the id alone reveals nothing
+    if (!group || inviteSecret !== metaOf(group).invite_secret) {
         throw new ApiError('Invalid invite link', 403);
     }
-    if (`token:${await sha256(authToken)}` in group) throw new ApiError('Already joined', 409);
-    await writeFields(groupId as string, metaOf(group).reveal_at, await newMemberFields(displayName, authToken, wrappedKey));
+    if (`token:${await sha256(newToken)}` in group) throw new ApiError('Already joined', 409);
+    await writeFields(groupId as string, metaOf(group).reveal_at, await newMemberFields(displayName, newToken));
     return { joined: true };
 }
 
@@ -124,34 +119,32 @@ const tokensOf = (group: GroupHash, memberId: string) => Object.entries(group)
 
 /**
  * For the creator only: let someone who lost their private link back into their seat.
- * The browser makes the code and sends only a token derived from it.
+ * The browser makes the code. Only its hash is stored.
  */
 async function createRecovery(data: Data) {
     const { groupId, group, userId } = await authenticate(data);
-    const { memberId, recoveryToken } = data;
-    if (!isDerivedSecret(recoveryToken)) throw new ApiError('recoveryToken is required');
+    const { memberId, recoveryCode } = data;
+    if (!isLinkSecret(recoveryCode)) throw new ApiError('recoveryCode is required');
     if (metaOf(group).created_by !== userId) throw new ApiError('Only the creator of the group can send a new private link', 403);
     if (typeof memberId !== 'string' || !(`member:${memberId}` in group)) throw new ApiError('This person is not a member of this group');
-    await writeRecovery(groupId, metaOf(group), memberId, recoveryToken);
+    await writeRecovery(groupId, metaOf(group), memberId, recoveryCode);
     return { created: true };
 }
 
 /** Requires the one-time code. The old private links stop working, so a code used by someone else gets noticed. */
 async function claimRecovery(data: Data) {
-    const { groupId, recoveryToken, authToken, wrappedKey } = data;
-    if (!isDerivedSecret(recoveryToken) || !isDerivedSecret(authToken) || !isWrappedKey(wrappedKey)) {
-        throw new ApiError('recoveryToken, authToken and wrappedKey are required');
-    }
+    const { groupId, recoveryCode, newToken } = data;
+    if (!isLinkSecret(recoveryCode) || !isLinkSecret(newToken)) throw new ApiError('recoveryCode and newToken are required');
     const group = isGroupId(groupId) ? await readGroup(groupId) : null;
-    const hash = await sha256(recoveryToken);
+    const hash = await sha256(recoveryCode);
     const memberId = Object.entries(group ?? {}).find(([field, value]) =>
         field.startsWith('recovery:') && (value as Recovery).hash === hash && (value as Recovery).expires > Date.now()
     )?.[0].slice('recovery:'.length);
     const member = memberId && group?.[`member:${memberId}`] as Member | undefined;
     if (!group || !memberId || !member) throw new ApiError('Invalid or used recovery link', 403);
-    if (`token:${await sha256(authToken)}` in group) throw new ApiError('Already joined', 409);
+    if (`token:${await sha256(newToken)}` in group) throw new ApiError('Already joined', 409);
 
-    const credentials = await newMemberFields(member.displayName, authToken, wrappedKey, memberId);
+    const credentials = await newMemberFields(member.displayName, newToken, memberId);
     if (!await claimSeat(groupId as string, memberId, credentials, tokensOf(group, memberId))) {
         throw new ApiError('Invalid or used recovery link', 403);
     }
@@ -202,8 +195,8 @@ async function getBoard(data: Data) {
 
     const me = group[`member:${userId}`] as Member;
     return {
-        identity: { userId, groupId, displayName: me.displayName, wrappedKey: me.wrappedKey },
-        group: { ...publicGroup(groupId, meta), created_by: meta.created_by },
+        identity: { userId, groupId, displayName: me.displayName },
+        group: { ...publicGroup(groupId, meta), created_by: meta.created_by, invite_secret: meta.invite_secret },
         members,
         sent: wishes.filter(w => w.from_user_id === userId),
         received: { hasSelfWish, isRevealed, wishes: received },

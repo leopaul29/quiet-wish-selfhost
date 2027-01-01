@@ -41,7 +41,7 @@ const en = {
     groupName: 'Group name',
     start: 'Start a group',
     creating: 'Creating...',
-    noAccount: 'No account. Encrypted on your phone.',
+    noAccount: 'No account. No password.',
     yourGroups: 'Your groups on this device',
     openBackup: 'Open a backup',
     createFailed: (reason: string) => `The group could not be created: ${reason}. Please try again.`,
@@ -101,7 +101,6 @@ const en = {
     inviteText: 'Send one link to everyone. Anyone who has it can join, so keep it inside the group.',
     shareInvite: 'Share the invite link',
     shareTitle: (name: string) => `Join ${name} on Quiet Wish`,
-    wishUnreadable: "This wish couldn't be decrypted on this device.",
 
     // Board after midnight
     happyNewYear: 'Happy New Year',
@@ -235,7 +234,7 @@ const fr: Dict = {
     groupName: 'Nom du groupe',
     start: 'Créer un groupe',
     creating: 'Création...',
-    noAccount: 'Sans compte. Chiffré sur votre téléphone.',
+    noAccount: 'Sans compte ni mot de passe.',
     yourGroups: 'Vos groupes sur cet appareil',
     openBackup: 'Ouvrir une sauvegarde',
     createFailed: (reason) => `Le groupe n'a pas pu être créé : ${reason}. Veuillez réessayer.`,
@@ -293,7 +292,6 @@ const fr: Dict = {
     inviteText: 'Envoyez un seul lien à tout le monde. Toute personne qui le reçoit peut entrer : gardez-le dans le groupe.',
     shareInvite: "Partager le lien d'invitation",
     shareTitle: (name) => `Rejoignez ${name} sur Quiet Wish`,
-    wishUnreadable: "Ce vœu n'a pas pu être déchiffré sur cet appareil.",
 
     happyNewYear: 'Bonne année',
     wroteToYou: (n, total) => `${n} proche${s(n)} sur ${total} vous ${n > 1 ? 'ont' : 'a'} écrit.`,
@@ -420,7 +418,7 @@ const ja: Dict = {
     groupName: 'グループ名',
     start: 'グループを作る',
     creating: '作成中...',
-    noAccount: '登録不要。スマホの中で暗号化されます。',
+    noAccount: '登録もパスワードも不要です。',
     yourGroups: 'この端末のグループ',
     openBackup: 'バックアップを開く',
     createFailed: (reason) => `グループを作成できませんでした（${reason}）。もう一度お試しください。`,
@@ -478,7 +476,6 @@ const ja: Dict = {
     inviteText: '全員に同じリンクを送ってください。リンクを知っている人は誰でも参加できるので、グループの外には教えないでください。',
     shareInvite: '招待リンクを送る',
     shareTitle: (name) => `Quiet Wishで「${name}」に参加しよう`,
-    wishUnreadable: 'この端末では、この年賀状を復号できませんでした。',
 
     happyNewYear: 'あけましておめでとう',
     wroteToYou: (n, total) => `${total}人中${n}人から年賀状が届きました。`,
@@ -605,7 +602,7 @@ const ko: Dict = {
     groupName: '그룹 이름',
     start: '그룹 만들기',
     creating: '만드는 중...',
-    noAccount: '가입 없이. 휴대폰에서 바로 암호화돼요.',
+    noAccount: '가입도 비밀번호도 필요 없어요.',
     yourGroups: '이 기기의 그룹',
     openBackup: '백업 열기',
     createFailed: (reason) => `그룹을 만들지 못했어요(${reason}). 다시 시도해 주세요.`,
@@ -663,7 +660,6 @@ const ko: Dict = {
     inviteText: '모두에게 같은 링크를 보내세요. 링크가 있으면 누구나 들어올 수 있으니 그룹 안에서만 나눠 주세요.',
     shareInvite: '초대 링크 보내기',
     shareTitle: (name) => `Quiet Wish에서 ‘${name}’ 그룹에 참여하세요`,
-    wishUnreadable: '이 기기에서는 이 연하장의 암호를 풀 수 없어요.',
 
     happyNewYear: '새해 복 많이 받으세요',
     wroteToYou: (n, total) => `${total}명 중 ${n}명이 연하장을 보냈어요.`,
