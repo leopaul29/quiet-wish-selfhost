@@ -87,7 +87,7 @@ Then ask the person to open the site, create a group and join it from a private 
 
 ### Tell the person
 
-- Each member's private link is their only way back in. Nobody can restore it.
+- Each member's private link is their way back in. If they lose it, the creator of the group can send a new one from that person's card. If the creator loses theirs, the host can make one: see "Lost links" in [README.md](README.md#lost-links).
 - Open the invite link in the usual browser, not inside a chat app, which may not remember who joined.
 - Cards open on January 1st at midnight, in each reader's own time zone. A group created after 00:00 UTC on January 1st opens a year later.
 - Only the person who created the group can remove someone: the link is under that person's card. It deletes the cards they wrote and received.
@@ -124,8 +124,9 @@ After a change in `src/server/` or `src/app/api/`, also run `pnpm test:api` with
 - The server never receives a readable card, the group key or a private link. Encrypt and decrypt in the browser only.
 - The member token is the only proof of identity. Never trust a user id sent in a request.
 - The server returns received cards only after the reader's midnight, and once they have written a card to themselves.
-- Every group has an expiry. Write group fields only through `writeFields`.
-- Only the creator of a group can remove someone. The server checks it against `created_by`.
+- Every group has an expiry. Write group fields only through `writeFields`, or `claimSeat`, which keeps the expiry of a group that exists.
+- Only the creator of a group can remove someone or make a recovery link. The server checks it against `created_by`.
+- A recovery link works once, and using it ends the old private links of that member. That is how misuse gets noticed.
 - Each card stays its own Redis field, so two people can save at the same time.
 - Never load a third-party script, tracker or widget: it could read the private links saved in the browser.
 - Build every link people send with `shareLink` (`src/lib/utils.ts`): it asks LINE to open the link in the phone's usual browser.

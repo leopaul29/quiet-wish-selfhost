@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Chevron, PostalBoxes, PrintArt, PRINTS } from '@/components/nengajo';
-import { cn, useEscape } from '@/lib/utils';
+import { cn, copyText, useEscape } from '@/lib/utils';
 import { useT } from '@/lib/i18n';
 
 /** In UTF-16 units. MAX_MESSAGE_LENGTH holds its encrypted size. */
@@ -29,13 +29,18 @@ interface CardWriterProps {
     onPost: () => Promise<boolean>;
     /** Only for the creator of the group, on someone else's card. Resolves to false when it failed. */
     onRemove?: () => Promise<boolean>;
+    /** Same condition. Resolves to a one-time link that lets this person back in, or null when it failed. */
+    onNewLink?: () => Promise<string | null>;
 }
 
-export function CardWriter({ isOpen, onClose, recipientId, recipientName, isSelf, myName, position, onPrevious, onNext, draft, onDraft, onPost, onRemove }: CardWriterProps) {
+export function CardWriter({ isOpen, onClose, recipientId, recipientName, isSelf, myName, position, onPrevious, onNext, draft, onDraft, onPost, onRemove, onNewLink }: CardWriterProps) {
     const { t } = useT();
     const [isPosting, setIsPosting] = useState(false);
     const [failedFor, setFailedFor] = useState<string | null>(null);
     const [notRemoved, setNotRemoved] = useState<string | null>(null);
+    // `url` is null when the link could not be made
+    const [newLink, setNewLink] = useState<{ for: string; url: string | null } | null>(null);
+    const [copied, setCopied] = useState(false);
     const text = useRef<HTMLTextAreaElement>(null);
     const usedArrow = useRef(false);
     const name = isSelf ? t.yourself : recipientName;
@@ -62,6 +67,20 @@ export function CardWriter({ isOpen, onClose, recipientId, recipientName, isSelf
         if (!await onRemove?.()) setNotRemoved(recipientId);
         setIsPosting(false);
     };
+
+    const makeLink = async () => {
+        if (!onNewLink || isPosting) return;
+        setIsPosting(true);
+        setCopied(false);
+        setNewLink({ for: recipientId, url: await onNewLink() });
+        setIsPosting(false);
+    };
+    // A tap of its own: browsers refuse to share or copy long after the tap that made the link
+    const sendLink = async (url: string) => {
+        if (navigator.share) await navigator.share({ title: t.recoverShareTitle(recipientName), url }).catch(() => {});
+        else setCopied(await copyText(url, t.copyByHand));
+    };
+    const linkFor = newLink?.for === recipientId ? newLink : null;
 
     const arrow = (label: string, go: (() => void) | undefined, back?: boolean) => (
         <button onClick={() => { usedArrow.current = true; go?.(); }} disabled={!go || isPosting} aria-label={label} className="flex h-11 w-11 items-center justify-center disabled:opacity-35"><Chevron back={back} /></button>
@@ -127,6 +146,17 @@ export function CardWriter({ isOpen, onClose, recipientId, recipientName, isSelf
                 <Button onClick={post} disabled={!draft.content.trim() || isPosting} className="w-full xl:bg-sumi xl:hover:bg-[#34333a]">
                     {isPosting ? t.posting : t.post}
                 </Button>
+                {onNewLink && (linkFor?.url ? (
+                    <section role="status" className="mt-2 flex flex-col gap-2.5 bg-sumi p-[18px] text-white">
+                        <p className="leading-snug [overflow-wrap:anywhere]">{t.recoverReady(recipientName)}</p>
+                        <Button variant="outline" onClick={() => linkFor.url && sendLink(linkFor.url)}>{copied ? t.linkCopied : t.sendLink}</Button>
+                    </section>
+                ) : (
+                    <>
+                        {linkFor && <p role="alert" className="font-bold text-vermilion xl:text-white">{t.recoverFailed}</p>}
+                        <Button variant="plain" size="sm" onClick={makeLink} disabled={isPosting} className="mt-2 self-center underline xl:text-white">{t.recoverMember(recipientName)}</Button>
+                    </>
+                ))}
                 {notRemoved === recipientId && <p role="alert" className="font-bold text-vermilion xl:text-white">{t.removeFailed(recipientName)}</p>}
                 {onRemove && <Button variant="plain" size="sm" onClick={remove} disabled={isPosting} className="mt-2 self-center underline xl:text-white">{t.removeMember(recipientName)}</Button>}
             </div>

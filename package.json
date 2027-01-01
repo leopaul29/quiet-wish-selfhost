@@ -8,7 +8,8 @@
 		"start": "next start",
 		"lint": "eslint",
 		"test": "tsx scripts/test-crypto.ts && tsx scripts/test-group-stats.ts && tsx scripts/test-reveal.ts && tsx scripts/test-ink.ts",
-		"test:api": "tsx scripts/verify-api.ts"
+		"test:api": "tsx scripts/verify-api.ts",
+		"recover": "tsx scripts/recover-link.ts"
 	},
 	"dependencies": {
 		"@react-pdf/renderer": "^4.3.2",
