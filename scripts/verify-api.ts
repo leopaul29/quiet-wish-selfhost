@@ -201,7 +201,7 @@ async function main() {
     check('join-group without a join proof is rejected', await join({}) === 400);
     check('join-group with the wrong join proof is rejected', await join({ joinProof: await deriveJoinProof(newSecret()) }) === 403);
     check('join-group with a malformed token is rejected', await join({ joinProof: crowdProof, authToken: 'password' }) === 400);
-    check('join-group twice with the same token is rejected', await join({ joinProof: crowdProof, authToken: guests[0].authToken }) === 409);
+    check('join-group twice with the same token is rejected', await join({ joinProof: crowdProof, authToken: host.token }) === 409);
 
     check('get-board without a token is rejected', (await call('get-board', { groupId: target })).status === 401);
     const stranger = await createGroup(newSecret(), 'Stranger');
