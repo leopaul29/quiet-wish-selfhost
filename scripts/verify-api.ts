@@ -145,6 +145,41 @@ async function main() {
     check('nothing else about them is stored', fields.filter(f => f.includes(guest.user_id)).length === 1 && fields.filter(f => f.startsWith('token:')).length === 15, fields);
     check('their private link stops working', (await call('get-board', { groupId: crowd.groupId, token: guestToken })).status === 401);
 
+    // --- Lost link --------------------------------------------------------
+    const lost = other.user_id;
+    const recover = async (token: string, memberId: string, recoveryToken?: string) =>
+        (await call('create-recovery', { groupId: crowd.groupId, token, memberId, recoveryToken })).status;
+    const claim = async (recoveryToken: string, cred: { authToken: string; wrappedKey: string }) =>
+        (await call('claim-recovery', { groupId: crowd.groupId, recoveryToken, authToken: cred.authToken, wrappedKey: cred.wrappedKey })).status;
+    const newCode = () => deriveAuthToken(newSecret());
+    const [firstCode, code] = [await newCode(), await newCode()];
+    const [back, thief] = [await newMember(crowdG), await newMember(crowdG)];
+    check('create-recovery by someone else than the creator is rejected', await recover(otherToken, full.identity.userId, code) === 403);
+    check('create-recovery with a token from another group is rejected', await recover(ownerToken, lost, code) === 401);
+    check('create-recovery for someone removed is rejected', await recover(host.token, guest.user_id, code) === 400);
+    check('create-recovery without a code is rejected', await recover(host.token, lost) === 400);
+    check('the creator makes a recovery link', await recover(host.token, lost, firstCode) === 200 && await recover(host.token, lost, code) === 200);
+    check('a newer recovery link replaces the one before', await claim(firstCode, back) === 403);
+    check('until it is used, the old private link works', (await call('get-board', { groupId: crowd.groupId, token: otherToken })).status === 200);
+    check('a recovery claim cannot take a token already in use', await claim(code, { ...back, authToken: host.token }) === 409);
+    const claimed = [await Promise.all([claim(code, back), claim(code, thief)]), await claim(code, thief)].flat();
+    check('of several claims, only one gets the seat', claimed.slice(0, 2).sort().join() === '200,403' && claimed[2] === 403, claimed);
+    const winner = claimed[0] === 200 ? back : thief;
+    const seat = (await call('get-board', { groupId: crowd.groupId, token: winner.authToken })).body.data;
+    check('the seat keeps its id, name and cards', seat.identity.userId === lost && seat.identity.displayName === other.profile.display_name && seat.sent.length === 1 && seat.stats.receivedCount === 1, seat);
+    check('the new private link unwraps the group secret', await unwrapSecret(winner.M, seat.identity.wrappedKey) === crowdG);
+    check('the old private link stops working', (await call('get-board', { groupId: crowd.groupId, token: otherToken })).status === 401);
+    check('the group keeps its expiry', await redis.ttl(`group:${crowd.groupId}`) > 0);
+    const expiredCode = await newCode();
+    await recover(host.token, lost, expiredCode);
+    const stored = await redis.hget<object>(`group:${crowd.groupId}`, `recovery:${lost}`);
+    await redis.hset(`group:${crowd.groupId}`, { [`recovery:${lost}`]: { ...stored, expires: Date.now() - 1 } });
+    check('a recovery link older than 7 days is rejected', await claim(expiredCode, await newMember(crowdG)) === 403);
+    const removedCode = await newCode();
+    await recover(host.token, lost, removedCode);
+    await remove(host.token, lost);
+    check('removing someone cancels their recovery link', await claim(removedCode, await newMember(crowdG)) === 403);
+
     // --- Expiry -----------------------------------------------------------
     const reveal = Date.parse((await call('get-group', { groupId: crowd.groupId })).body.data.reveal_at);
     const expected = (reveal + 30 * 86_400_000 - Date.now()) / 1000;

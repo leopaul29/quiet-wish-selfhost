@@ -255,6 +255,11 @@ export default function PrivateGroupPage() {
         return true;
     };
 
+    const handleNewLink = async () => {
+        const fragment = await mockDb.createRecovery(group, target.userId);
+        return fragment && shareLink(`/recover/${group.id}`, fragment);
+    };
+
     const openMail = () => router.push(`/g/${groupId}/wishes${window.location.hash}`);
     const inviteButton = !isAlone && group.inviteSecret && (
         <Button variant="outline" size="sm" className="shrink-0" onClick={shareInviteLink}>{copied === 'invite' ? t.linkCopied : t.invite}</Button>
@@ -412,6 +417,7 @@ export default function PrivateGroupPage() {
                 onDraft={next => setDrafts(all => ({ ...all, [target.userId]: next }))}
                 onPost={handlePost}
                 onRemove={group.creatorId === myId && target.userId !== myId ? handleRemove : undefined}
+                onNewLink={group.creatorId === myId && target.userId !== myId && group.inviteSecret ? handleNewLink : undefined}
             />
 
             {/* Files hold only what this member may see: wishes they wrote and, after the reveal, received */}

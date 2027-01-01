@@ -141,6 +141,10 @@ async function newMemberCredential(groupSecret: string) {
     };
 }
 
+// The credential each recovery link is being exchanged for. Kept for a retry: when the
+// answer to a claim that worked gets lost, the same credential still opens the seat.
+const claims = new Map<string, ReturnType<typeof newMemberCredential>>();
+
 // Identity comes only from the member token; the server mints user ids.
 type Payload = { token?: string | null; groupId?: string; [key: string]: unknown };
 
@@ -235,6 +239,32 @@ export const mockDb = {
 
     // Creator only. Deletes the cards this member wrote and received too. Null on failure.
     removeMember: (groupId: string, memberId: string) => sendAction('remove-member', { groupId, memberId }),
+
+    // Creator only. Returns the fragment of a one-time recovery link: a code made here,
+    // then the group secret, which the new private link has to wrap again. Null on failure.
+    createRecovery: async (group: Group, memberId: string) => {
+        if (!group.inviteSecret) return null;
+        const code = newSecret();
+        const result = await sendAction('create-recovery', { groupId: group.id, memberId, recoveryToken: await deriveAuthToken(code) });
+        return result?.created ? `${code}.${group.inviteSecret}` : null;
+    },
+
+    // Exchange a recovery link for a new private link, made here like any other.
+    // Returns { token }, or null on failure.
+    claimRecovery: async (groupId: string, fragment: string) => {
+        const [code, groupSecret = ''] = fragment.split('.');
+        if (!isLinkSecret(code) || !isLinkSecret(groupSecret)) {
+            lastApiStatus = 403; // cut short: as useless as a used one
+            return null;
+        }
+        if (!claims.has(fragment)) claims.set(fragment, newMemberCredential(groupSecret));
+        const { linkSecret, authToken, wrappedKey } = await claims.get(fragment)!;
+        const result = await sendAction('claim-recovery', { groupId, recoveryToken: await deriveAuthToken(code), authToken, wrappedKey });
+        if (!result?.claimed && !(isLinkRejected() && await sendAction('get-board', { groupId, token: linkSecret }))) return null;
+        try { localStorage.removeItem(linkSavedKey(groupId)); } catch { /* storage blocked */ }
+        saveToken(groupId, linkSecret);
+        return { token: linkSecret };
+    },
 
     // Everything a member screen needs in one call: identity, group (with members
     // and the key held in the browser), decrypted wishes sent and received, and

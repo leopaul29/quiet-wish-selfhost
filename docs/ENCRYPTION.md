@@ -60,6 +60,19 @@ BOARD    /g/{id}#M       browser: authToken, wrapKey ← M
          "Copy invite link" builds /group/{id}#G locally
 ```
 
+```
+RECOVER  creator:  R ← random code
+         POST create-recovery { groupId, token, memberId, recoveryToken = HKDF(R, "qw2/auth") }
+         server:   recovery:{userId} = { H(recoveryToken), end date }
+         creator sends /recover/{id}#R.G
+         member:   new M ← random
+         POST claim-recovery { groupId, recoveryToken, authToken, wrappedKey }
+         server:   deletes the code and the member's old tokens, stores the new ones
+         ◀── { claimed }       browser → /g/{id}#M
+```
+
+The creator already has `G`, so recovery gives the server no key material. The creator never sees the new `M`, but could use `R` first. Then the member's old link and the recovery link both fail, which shows it.
+
 Wrapping `G` per member keeps the private link to one 22-char value, and a member needs only that link to reopen the board on a new device.
 
 ## API contract (`POST /api`)
@@ -71,6 +84,8 @@ Wrapping `G` per member keeps the private link to one 22-char value, and a membe
 | `get-group` | Public: name, year, reveal date. No key material for anyone. |
 | `get-board` | Needs the member's token. `identity.wrappedKey` is the caller's own; the member list never includes one. |
 | `remove-member` | Creator only, else 403. Deletes the member with every card they wrote or received. `G` does not change, so someone who still has the invite link can join again. |
+| `create-recovery` | Creator only, else 403. Stores the hash of a one-time code for a member, valid 7 days. A newer code replaces it. |
+| `claim-recovery` | Needs the code, else 403. Gives the seat new credentials and deletes the old tokens in one step. |
 | `upsert-wish` | Needs the member's token. The sender always comes from the token. |
 
 The client picks its own credential (`authToken`). That's safe because the server still makes the `anon_<uuid>` user id, and a weak token only hurts the member who chose it. The server checks the format, and refuses a token already used in the group.
@@ -96,19 +111,18 @@ The client picks its own credential (`authToken`). That's safe because the serve
 | Confidentiality vs. other members' API calls | ✅ | the API checks the token before returning any data; received wishes only after the reveal gate |
 | Integrity | ✅ | GCM tag; ciphertext bound to group and recipient |
 | Per-recipient secrecy | ❌ | One key per group: a member who also gets a DB dump can read every wish in it |
-| Forward secrecy / rotation | ❌ | `G` is never rotated; there is no member removal |
+| Forward secrecy / rotation | ❌ | `G` is never rotated, not even when a member is removed |
 | Metadata privacy | ❌ | Who wrote to whom is plaintext; it feeds the progress count and the reveal gate |
 
 ## Trade-offs to accept
 
-- **A lost link is lost data.** Losing both the private link and `localStorage` loses that seat and its key, and nobody, including the operator, can restore it. The home page lists the groups saved on this device.
+- **A lost link is replaced, not restored.** Losing both the private link and `localStorage` loses that seat's `M`, which nobody can restore. Someone who still has `G` can give the seat a new one: the creator, or the host with the invite link (`scripts/recover-link.ts`). The home page lists the groups saved on this device.
 - **The web caveat.** The operator serves the JavaScript, so a malicious or compromised deploy could read secrets in the page. Only SRI or reproducible builds would narrow that.
 - **The invite link is the key.** Anyone holding `/group/{id}#{G}` can join and decrypt; share it like a password.
 
 ## Revisit when
 
 - **Members can be removed or groups get large.** One shared `G` means a removed member keeps the key. Rotating it would require re-wrapping for every member and re-encrypting every wish. Move to per-member X25519 keys with wishes encrypted to the recipient.
-- **Lost-link recovery is built.** Any recovery must not hand the server `M` or `G`. Options: a recovery code the user saves, or re-wrapping by another member.
 - **Anonymity becomes a promise.** Hiding who wrote to whom from the server needs sealed-sender-style metadata, a larger redesign.
 
 ---

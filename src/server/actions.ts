@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { deleteFields, readGroup, writeFields, type GroupHash, type Member, type Meta, type StoredWish } from './db';
+import { claimSeat, deleteFields, readGroup, writeFields, writeRecovery, type GroupHash, type Member, type Meta, type Recovery, type StoredWish } from './db';
 import { computeGroupStats } from './groupStats';
 import { isRevealPassed } from './reveal';
 import {
@@ -109,14 +109,53 @@ async function removeMember(data: Data) {
     if (metaOf(group).created_by !== userId) throw new ApiError('Only the creator of the group can remove someone', 403);
     if (memberId === userId) throw new ApiError('The creator cannot leave the group');
 
-    const theirs = Object.entries(group).filter(([field, value]) => {
-        const [kind, a, b] = field.split(':');
-        return kind === 'token' ? (value as { userId: string }).userId === memberId
-            : kind !== 'meta' && (a === memberId || b === memberId);
-    }).map(([field]) => field);
+    const theirs = [...tokensOf(group, memberId), ...Object.keys(group).filter(field => {
+        const [, a, b] = field.split(':');
+        return a === memberId || b === memberId;
+    })];
     // Someone already removed is not an error: the result is what was asked for
     if (theirs.length) await deleteFields(groupId, theirs);
     return { removed: true };
+}
+
+const tokensOf = (group: GroupHash, memberId: string) => Object.entries(group)
+    .filter(([field, value]) => field.startsWith('token:') && (value as { userId: string }).userId === memberId)
+    .map(([field]) => field);
+
+/**
+ * For the creator only: let someone who lost their private link back into their seat.
+ * The browser makes the code and sends only a token derived from it.
+ */
+async function createRecovery(data: Data) {
+    const { groupId, group, userId } = await authenticate(data);
+    const { memberId, recoveryToken } = data;
+    if (!isDerivedSecret(recoveryToken)) throw new ApiError('recoveryToken is required');
+    if (metaOf(group).created_by !== userId) throw new ApiError('Only the creator of the group can send a new private link', 403);
+    if (typeof memberId !== 'string' || !(`member:${memberId}` in group)) throw new ApiError('This person is not a member of this group');
+    await writeRecovery(groupId, metaOf(group), memberId, recoveryToken);
+    return { created: true };
+}
+
+/** Requires the one-time code. The old private links stop working, so a code used by someone else gets noticed. */
+async function claimRecovery(data: Data) {
+    const { groupId, recoveryToken, authToken, wrappedKey } = data;
+    if (!isDerivedSecret(recoveryToken) || !isDerivedSecret(authToken) || !isWrappedKey(wrappedKey)) {
+        throw new ApiError('recoveryToken, authToken and wrappedKey are required');
+    }
+    const group = isGroupId(groupId) ? await readGroup(groupId) : null;
+    const hash = await sha256(recoveryToken);
+    const memberId = Object.entries(group ?? {}).find(([field, value]) =>
+        field.startsWith('recovery:') && (value as Recovery).hash === hash && (value as Recovery).expires > Date.now()
+    )?.[0].slice('recovery:'.length);
+    const member = memberId && group?.[`member:${memberId}`] as Member | undefined;
+    if (!group || !memberId || !member) throw new ApiError('Invalid or used recovery link', 403);
+    if (`token:${await sha256(authToken)}` in group) throw new ApiError('Already joined', 409);
+
+    const credentials = await newMemberFields(member.displayName, authToken, wrappedKey, memberId);
+    if (!await claimSeat(groupId as string, memberId, credentials, tokensOf(group, memberId))) {
+        throw new ApiError('Invalid or used recovery link', 403);
+    }
+    return { claimed: true };
 }
 
 /** Writing and editing stay open after the reveal: friends write on the day too. */
@@ -177,6 +216,8 @@ export const ACTIONS = new Map<unknown, (data: Data) => Promise<unknown>>([
     ['get-group', getGroup],
     ['join-group', joinGroup],
     ['remove-member', removeMember],
+    ['create-recovery', createRecovery],
+    ['claim-recovery', claimRecovery],
     ['upsert-wish', upsertWish],
     ['get-board', getBoard],
 ]);

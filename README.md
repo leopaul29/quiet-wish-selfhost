@@ -7,6 +7,7 @@ Private New Year cards for your family and friends. Everyone writes to everyone,
 - **Encrypted in the browser.** The server never receives the key, so it cannot read the cards. See [docs/ENCRYPTION.md](docs/ENCRYPTION.md) for what this does and does not protect.
 - **Room for a real message.** A card holds up to 500 characters.
 - **Mistakes can be fixed.** Whoever created the group can remove someone, along with the cards that person wrote and received.
+- **A lost link can be replaced.** Whoever created the group can send someone a new one.
 - **Something to keep.** Members can save a PDF yearbook or a backup file.
 - **Then it disappears.** A group is deleted 30 days after the reveal.
 - In English, French, Japanese and Korean.
@@ -26,6 +27,18 @@ You need a free [Vercel](https://vercel.com) account and a GitHub, GitLab or Bit
 > These steps follow the Vercel documentation, but have not been tried on a new account yet. If one of them fails, please open an issue.
 
 Upstash can delete a free database after about 30 days without use, and sends warning emails first. Create your group in December rather than months ahead.
+
+## Lost links
+
+**A member lost their private link.** The creator opens that person's card in the group, taps "Send ... a new private link" and sends it to them. It works once, for 7 days. Their name and cards stay, and their old link stops working.
+
+**The creator lost theirs.** The host can make the same link for anyone, from a copy of this repository after `pnpm install`. You need the invite link of the group, and the REST URL and token of the database, from the Upstash console:
+
+```bash
+UPSTASH_REDIS_REST_URL="<url>" UPSTASH_REDIS_REST_TOKEN="<token>" pnpm recover "<invite link>" "<member name>"
+```
+
+If two members have the same name, the command lists the ids to use instead.
 
 ## Run it locally
 
@@ -68,7 +81,8 @@ One Next.js app: the pages, and one API route (`src/app/api/route.ts`) with its 
 
 ## Limits
 
-- A lost private link cannot be recovered. If the creator loses theirs, nobody can remove people from the group.
+- Only the creator of the group can replace a lost private link. If the creator loses theirs, the host has to help. See [Lost links](#lost-links).
+- A recovery link opens the seat for whoever uses it first, the creator included. If that is not the member, their old link stops working and the recovery link says it was used, so they can tell.
 - A device remembers one member per group. The browser inside a chat app (LINE, Messenger, Instagram) counts as another device, so people should open the invite link in their usual browser.
 - Removing someone is not a ban: with the invite link, they can join again.
 - Whoever hosts the app can see group names, member names and who wrote to whom, but not the messages.
