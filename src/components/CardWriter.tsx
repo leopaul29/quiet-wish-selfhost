@@ -6,7 +6,7 @@ import { Chevron, PostalBoxes, PrintArt, PRINTS } from '@/components/nengajo';
 import { cn, copyText, useEscape } from '@/lib/utils';
 import { useT } from '@/lib/i18n';
 
-/** In UTF-16 units. MAX_MESSAGE_LENGTH holds its encrypted size. */
+/** In UTF-16 units. Same as MAX_MESSAGE_LENGTH in the API. */
 const MAX_WISH = 500;
 
 export type Draft = { content: string; print: number };

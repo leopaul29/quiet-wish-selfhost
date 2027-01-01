@@ -24,7 +24,8 @@ export async function POST(req: Request) {
     } catch (error) {
         if (error instanceof ApiError) return Response.json({ error: error.message }, { status: error.status });
         // Do not leak database error details to the client
-        console.error('[api]', error);
+        // Upstash can repeat the failed command in its message, with the text of a card
+        console.error('[api]', String(error instanceof Error ? error.stack : error).replace(/, command was: .*/g, ''));
         return Response.json({ error: 'Internal server error' }, { status: 500 });
     }
 }

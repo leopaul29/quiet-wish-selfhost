@@ -1,9 +1,9 @@
 /**
  * Storage: one Redis hash per group, `group:{id}`, with these fields.
- *   meta               name, reveal date, hash of the join proof, who created the group
- *   member:{userId}    display name and wrapped group key
- *   token:{sha256}     which member a token belongs to
- *   wish:{from}:{to}   ciphertext and picture
+ *   meta               name, reveal date, invite secret, who created the group
+ *   member:{userId}    display name
+ *   token:{sha256}     which member a private link belongs to, by the hash of its secret
+ *   wish:{from}:{to}   message and picture
  *   recovery:{userId}  hash and end date of the one-time code that gives this member a new private link
  * Every card is its own field, so members can save at the same time without
  * overwriting each other.
@@ -11,8 +11,8 @@
 import { Redis } from '@upstash/redis';
 import { sha256 } from './validate';
 
-export type Meta = { name: string; year: number; reveal_at: string; invite_hash: string; created_by?: string };
-export type Member = { displayName: string; wrappedKey: string };
+export type Meta = { name: string; year: number; reveal_at: string; invite_secret: string; created_by?: string };
+export type Member = { displayName: string };
 export type StoredWish = { message: string; background_id: number };
 type Token = { userId: string };
 export type Recovery = { hash: string; expires: number };
@@ -50,9 +50,9 @@ export async function writeFields(id: string, revealAt: string, fields: GroupHas
 export const deleteFields = (id: string, fields: string[]) => redis().hdel(groupKey(id), ...fields);
 
 /** One field per member, so a new code replaces the one before. */
-export const writeRecovery = async (groupId: string, meta: Meta, memberId: string, recoveryToken: string) =>
+export const writeRecovery = async (groupId: string, meta: Meta, memberId: string, recoveryCode: string) =>
     writeFields(groupId, meta.reveal_at, {
-        [`recovery:${memberId}`]: { hash: await sha256(recoveryToken), expires: Date.now() + RECOVERY_DAYS * 86_400_000 },
+        [`recovery:${memberId}`]: { hash: await sha256(recoveryCode), expires: Date.now() + RECOVERY_DAYS * 86_400_000 },
     });
 
 // Deleting the code is what wins the seat: of two claims at once, or a claim and a

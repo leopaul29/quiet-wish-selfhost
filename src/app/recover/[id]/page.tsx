@@ -9,7 +9,7 @@ import { mockDb, getStoredToken, isLinkRejected, lastApiStatus } from '@/lib/sto
 import { copyText, isInAppBrowser, shareLink } from '@/lib/utils';
 import { useT } from '@/lib/i18n';
 
-// Recovery link: /recover/{groupId}#{code}.{groupSecret}, sent by the creator to someone who lost
+// Recovery link: /recover/{groupId}#{code}, sent by the creator to someone who lost
 // their private link. It works once, so it waits for a tap: opening the page does not use it up.
 export default function RecoverPage() {
     const params = useParams();

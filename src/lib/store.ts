@@ -1,11 +1,7 @@
 // Client-side Interface for the API DB
 // We keep the Types
 
-import {
-    newSecret, isLinkSecret, deriveAuthToken, deriveJoinProof,
-    deriveWishKey, wrapSecret, unwrapSecret, encryptWish, decryptWish,
-} from './crypto';
-import { currentT } from './i18n';
+import { newSecret, isLinkSecret } from './secret';
 import { utcOffsetMinutes } from './reveal';
 
 export type Wish = {
@@ -16,7 +12,6 @@ export type Wish = {
     content: string
     isSelfWish: boolean
     print: number  // which picture is on the card, see PRINTS in components/nengajo.tsx
-    undecryptable?: boolean  // content then holds a localized notice, not the wish
 }
 
 export type GroupMember = {
@@ -31,10 +26,7 @@ export type Group = {
     members: GroupMember[]
     reveal_at?: string
     year?: number
-    // The group secret G, unwrapped from the member's link and held only in the
-    // browser: what follows `#` in the invite link, and the wish key material.
-    // Undefined when it could not be recovered.
-    inviteSecret?: string
+    inviteSecret: string  // what follows `#` in the invite link
 }
 
 export type GroupStats = {
@@ -58,8 +50,7 @@ const API_URL = '/api';
 // ---- Member token store -------------------------------------------------
 // The secret in a member's private link is the only proof of identity (no
 // accounts, no passwords). We persist one per group so group-scoped requests
-// are authenticated automatically. It is the link secret M, from which the
-// wire token is derived (the server never sees M).
+// are authenticated automatically.
 function tokenKey(groupId: string) {
     return `qw_token_${groupId}`;
 }
@@ -124,26 +115,9 @@ export let lastApiStatus = 0;
 // A link the server rejected, as opposed to a network or server problem
 export const isLinkRejected = () => lastApiStatus === 401 || lastApiStatus === 403;
 
-const wireTokens = new Map<string, Promise<string>>();
-function toWireToken(linkSecret: string): Promise<string> {
-    if (!wireTokens.has(linkSecret)) wireTokens.set(linkSecret, deriveAuthToken(linkSecret));
-    return wireTokens.get(linkSecret)!;
-}
-
-// A member credential: a fresh private link secret M and what the server
-// stores for it (the derived token, and the group secret wrapped under M).
-async function newMemberCredential(groupSecret: string) {
-    const linkSecret = newSecret();
-    return {
-        linkSecret,
-        authToken: await deriveAuthToken(linkSecret),
-        wrappedKey: await wrapSecret(linkSecret, groupSecret),
-    };
-}
-
-// The credential each recovery link is being exchanged for. Kept for a retry: when the
-// answer to a claim that worked gets lost, the same credential still opens the seat.
-const claims = new Map<string, ReturnType<typeof newMemberCredential>>();
+// The new private link each recovery link is being exchanged for. Kept for a retry: when the
+// answer to a claim that worked gets lost, the same link still opens the seat.
+const claims = new Map<string, string>();
 
 // Identity comes only from the member token; the server mints user ids.
 type Payload = { token?: string | null; groupId?: string; [key: string]: unknown };
@@ -154,7 +128,7 @@ async function sendAction(action: string, payload: Payload = {}) {
         // Prefer an explicitly passed link secret; otherwise look one up for the target group.
         const { token: explicitToken, ...restPayload } = payload;
         const linkSecret = explicitToken || getStoredToken(restPayload.groupId);
-        const token = linkSecret && isLinkSecret(linkSecret) ? await toWireToken(linkSecret) : null;
+        const token = isLinkSecret(linkSecret) ? linkSecret : null;
 
         const res = await fetch(API_URL, {
             method: 'POST',
@@ -186,20 +160,17 @@ export const mockDb = {
         return await sendAction('get-group', { groupId: id });
     },
 
-    // The group secret G and the creator's link secret are made here and never
-    // sent. Returns { id, token } where token is the private link secret.
+    // The secrets of the invite link and of the creator's private link are made here.
+    // Returns { id, token } where token is the private link secret.
     createGroup: async (name: string, displayName: string) => {
-        const groupSecret = newSecret();
-        const { linkSecret, authToken, wrappedKey } = await newMemberCredential(groupSecret);
-        const group = await sendAction('create-group', {
-            name, displayName, authToken, wrappedKey, joinProof: await deriveJoinProof(groupSecret)
-        });
+        const linkSecret = newSecret();
+        const group = await sendAction('create-group', { name, displayName, newToken: linkSecret, inviteSecret: newSecret() });
         if (!group?.id) return null;
         saveToken(group.id, linkSecret);
         return { id: group.id as string, token: linkSecret };
     },
 
-    // `inviteSecret` is the invite link's fragment, the group secret G.
+    // `inviteSecret` is the invite link's fragment.
     // Returns { token } with the new private link secret.
     joinGroup: async (groupId: string, inviteSecret: string, displayName: string) => {
         if (!isLinkSecret(inviteSecret)) {
@@ -207,10 +178,8 @@ export const mockDb = {
             return null;
         }
 
-        const { linkSecret, authToken, wrappedKey } = await newMemberCredential(inviteSecret);
-        const result = await sendAction('join-group', {
-            groupId, displayName, authToken, wrappedKey, joinProof: await deriveJoinProof(inviteSecret)
-        });
+        const linkSecret = newSecret();
+        const result = await sendAction('join-group', { groupId, displayName, newToken: linkSecret, inviteSecret });
         if (!result?.joined) return null;
         // Whoever used this device before saved their own link, not this one
         try { localStorage.removeItem(linkSavedKey(groupId)); } catch { /* storage blocked */ }
@@ -218,48 +187,34 @@ export const mockDb = {
         return { token: linkSecret };
     },
 
-    // Returns null on failure. Never sends plaintext.
-    createWish: async (wish: Wish, group: Group) => {
-        let message: string;
-        try {
-            if (!group.inviteSecret) throw new Error('No key for this group');
-            message = await encryptWish(await deriveWishKey(group.inviteSecret), wish.content, { groupId: wish.groupId, toId: wish.toId });
-        } catch (error) {
-            console.error('[store] Encryption failed, wish not sent:', error);
-            return null;
-        }
-
-        return await sendAction('upsert-wish', {
-            groupId: wish.groupId,
-            toUserId: wish.toId,
-            message,
-            backgroundId: wish.print
-        });
-    },
+    // Returns null on failure
+    createWish: (wish: Wish) => sendAction('upsert-wish', {
+        groupId: wish.groupId,
+        toUserId: wish.toId,
+        message: wish.content,
+        backgroundId: wish.print
+    }),
 
     // Creator only. Deletes the cards this member wrote and received too. Null on failure.
     removeMember: (groupId: string, memberId: string) => sendAction('remove-member', { groupId, memberId }),
 
-    // Creator only. Returns the fragment of a one-time recovery link: a code made here,
-    // then the group secret, which the new private link has to wrap again. Null on failure.
-    createRecovery: async (group: Group, memberId: string) => {
-        if (!group.inviteSecret) return null;
+    // Creator only. Returns the code of a one-time recovery link, or null on failure.
+    createRecovery: async (groupId: string, memberId: string) => {
         const code = newSecret();
-        const result = await sendAction('create-recovery', { groupId: group.id, memberId, recoveryToken: await deriveAuthToken(code) });
-        return result?.created ? `${code}.${group.inviteSecret}` : null;
+        const result = await sendAction('create-recovery', { groupId, memberId, recoveryCode: code });
+        return result?.created ? code : null;
     },
 
     // Exchange a recovery link for a new private link, made here like any other.
     // Returns { token }, or null on failure.
-    claimRecovery: async (groupId: string, fragment: string) => {
-        const [code, groupSecret = ''] = fragment.split('.');
-        if (!isLinkSecret(code) || !isLinkSecret(groupSecret)) {
+    claimRecovery: async (groupId: string, code: string) => {
+        if (!isLinkSecret(code)) {
             lastApiStatus = 403; // cut short: as useless as a used one
             return null;
         }
-        if (!claims.has(fragment)) claims.set(fragment, newMemberCredential(groupSecret));
-        const { linkSecret, authToken, wrappedKey } = await claims.get(fragment)!;
-        const result = await sendAction('claim-recovery', { groupId, recoveryToken: await deriveAuthToken(code), authToken, wrappedKey });
+        const linkSecret = claims.get(code) ?? newSecret();
+        claims.set(code, linkSecret);
+        const result = await sendAction('claim-recovery', { groupId, recoveryCode: code, newToken: linkSecret });
         if (!result?.claimed && !(isLinkRejected() && await sendAction('get-board', { groupId, token: linkSecret }))) return null;
         try { localStorage.removeItem(linkSavedKey(groupId)); } catch { /* storage blocked */ }
         saveToken(groupId, linkSecret);
@@ -267,12 +222,10 @@ export const mockDb = {
     },
 
     // Everything a member screen needs in one call: identity, group (with members
-    // and the key held in the browser), decrypted wishes sent and received, and
-    // stats. `token` is the private link secret. Null when it is invalid or not
-    // for this group.
+    // and the invite secret), wishes sent and received, and stats. `token` is the
+    // private link secret. Null when it is invalid or not for this group.
     getBoard: async (groupId: string, token: string) => {
-        // A URL without its #fragment falls back to the link saved on this device;
-        // the same secret must then unwrap the key, not the empty fragment.
+        // A URL without its #fragment falls back to the link saved on this device
         const linkSecret = token || getStoredToken(groupId) || '';
         // The offset lets the server open received wishes at this viewer's midnight
         const board = await sendAction('get-board', { groupId, token: linkSecret, utcOffsetMinutes: utcOffsetMinutes() });
@@ -286,19 +239,10 @@ export const mockDb = {
         saveToken(board.identity.groupId, linkSecret);
         saveGroupName(board.identity.groupId, board.group?.name);
 
-        // Unwrap G with the link secret; only this member's link can.
-        let inviteSecret: string | undefined;
-        try {
-            inviteSecret = await unwrapSecret(linkSecret, board.identity.wrappedKey);
-        } catch (error) {
-            console.error('[store] Could not unwrap the group key:', error);
-        }
-        const wishKey = inviteSecret ? await deriveWishKey(inviteSecret) : null;
-
         const group: Group = {
             ...board.group,
             creatorId: board.group.created_by,
-            inviteSecret,
+            inviteSecret: board.group.invite_secret,
             members: (board.members ?? []).map((m: { user_id: string; profile?: { display_name?: string } }) => ({
                 userId: m.user_id,
                 displayName: m.profile?.display_name || m.user_id
@@ -310,26 +254,15 @@ export const mockDb = {
             [...(Array.isArray(board.sent) ? board.sent : []), ...(board.received?.wishes ?? [])];
         const unique = rows.filter((w, i) => rows.findIndex(o => o.id === w.id) === i);
 
-        // Never falls back to showing ciphertext: a wish that fails to decrypt
-        // (or a group key that failed to unwrap) shows a notice instead.
-        const readMessage = async (w: typeof rows[number]): Promise<{ content: string; undecryptable?: boolean }> => {
-            try {
-                if (!wishKey) throw new Error('No key for this group');
-                return { content: await decryptWish(wishKey, w.message, { groupId, toId: w.to_user_id }) };
-            } catch {
-                return { content: currentT().wishUnreadable, undecryptable: true };
-            }
-        };
-
-        const wishes: Wish[] = await Promise.all(unique.map(async w => ({
+        const wishes: Wish[] = unique.map(w => ({
             id: w.id,
             groupId,
-            ...await readMessage(w),
+            content: w.message,
             fromId: w.from_user_id,
             toId: w.to_user_id,
             isSelfWish: w.to_user_id === w.from_user_id,
             print: w.background_id
-        })));
+        }));
 
         return {
             identity: board.identity as { userId: string; groupId: string; displayName: string },
